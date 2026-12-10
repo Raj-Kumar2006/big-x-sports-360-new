@@ -22,12 +22,12 @@ import {
   logActivity,
   peekContentCache,
 } from '../../services/contentService';
+import { updateAdminSecurityPin } from '../../services/adminOtpService';
 
 interface SettingsData {
   footer_description: string;
   copyright_text: string;
   footer_links: string;
-  admin_security_pin: string;
 }
 
 const defaultSettings: SettingsData = {
@@ -35,7 +35,6 @@ const defaultSettings: SettingsData = {
     'Your one-stop destination for live cricket scores, breaking sports news, match updates, fantasy points and video highlights.',
   copyright_text: '© 2026 BIG X SPORTS 360. All rights reserved.',
   footer_links: '',
-  admin_security_pin: '',
 };
 
 export default function AdminSettingsPage() {
@@ -46,7 +45,6 @@ export default function AdminSettingsPage() {
         footer_description: cachedSettings.footer_description || defaultSettings.footer_description,
         copyright_text: cachedSettings.copyright_text || defaultSettings.copyright_text,
         footer_links: cachedSettings.footer_links || defaultSettings.footer_links,
-        admin_security_pin: cachedSettings.admin_security_pin || defaultSettings.admin_security_pin,
       }
     : null;
   const [settings, setSettings] = useState<SettingsData>(() => hydratedSettings ?? defaultSettings);
@@ -58,7 +56,6 @@ export default function AdminSettingsPage() {
   // Dedicated PIN Management State
   const [newPin, setNewPin] = useState('');
   const [confirmPin, setConfirmPin] = useState('');
-  const [showCurrentPin, setShowCurrentPin] = useState(false);
   const [showNewPin, setShowNewPin] = useState(false);
   const [pinError, setPinError] = useState<string | null>(null);
   const [pinSaving, setPinSaving] = useState(false);
@@ -71,7 +68,6 @@ export default function AdminSettingsPage() {
         footer_description: data.footer_description || defaultSettings.footer_description,
         copyright_text: data.copyright_text || defaultSettings.copyright_text,
         footer_links: data.footer_links || defaultSettings.footer_links,
-        admin_security_pin: data.admin_security_pin || defaultSettings.admin_security_pin,
       };
       setSettings(loaded);
       setOriginal(loaded);
@@ -126,34 +122,26 @@ export default function AdminSettingsPage() {
 
     setPinSaving(true);
     try {
-      // 1. Save directly to Supabase DB website_settings table
-      await updateWebsiteSetting('admin_security_pin', cleanNewPin);
+      // Update PIN strictly through verified Edge Function (never caches PIN in client storage)
+      await updateAdminSecurityPin(cleanNewPin);
 
-      // 2. Also sync to localStorage for immediate cross-tab reactivity
-      localStorage.setItem('bigx_security_pin', cleanNewPin);
-
-      // 3. Update component state
-      setSettings((prev) => ({ ...prev, admin_security_pin: cleanNewPin }));
-      setOriginal((prev) => ({ ...prev, admin_security_pin: cleanNewPin }));
-
-      // 4. Log to recent activity
+      // Log to recent activity
       await logActivity({
         action_type: 'updated',
         entity_type: 'settings',
         entity_title: 'Security Access PIN',
-        details: 'Changed 6-digit terminal access PIN',
+        details: 'Rotated 6-digit terminal access PIN',
         status: 'Active',
       });
 
       setPinSuccess(true);
       setNewPin('');
       setConfirmPin('');
-      toast.success('PIN Updated Successfully', `New access PIN (${cleanNewPin}) is now active.`);
+      toast.success('PIN Updated Successfully', 'Your new 6-digit access PIN is now active.');
 
       setTimeout(() => setPinSuccess(false), 3000);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Failed to update PIN';
-      console.error('PIN update error:', err);
       toast.error('PIN Update Failed', message);
       setPinError(message);
     } finally {
@@ -230,19 +218,11 @@ export default function AdminSettingsPage() {
             </p>
           </div>
 
-          <div className="bg-[#060913] border border-[#1e293b] rounded-lg px-3 py-1.5 flex items-center gap-2.5 shrink-0 self-start sm:self-auto">
-            <span className="text-xs text-slate-400">Current:</span>
-            <span className="font-mono text-sm font-bold text-white tracking-wider">
-              {showCurrentPin ? settings.admin_security_pin : '••••••'}
+          <div className="bg-[#060913] border border-[#1e293b] rounded-lg px-3 py-1.5 flex items-center gap-2 shrink-0 self-start sm:self-auto">
+            <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+            <span className="font-mono text-xs font-semibold text-slate-300 tracking-wider">
+              •••••• (Protected on Server)
             </span>
-            <button
-              type="button"
-              onClick={() => setShowCurrentPin(!showCurrentPin)}
-              className="text-slate-400 hover:text-white transition-colors p-0.5 cursor-pointer"
-              title={showCurrentPin ? 'Hide PIN' : 'Show PIN'}
-            >
-              {showCurrentPin ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-            </button>
           </div>
         </div>
 

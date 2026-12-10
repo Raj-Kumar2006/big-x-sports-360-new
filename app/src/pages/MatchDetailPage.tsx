@@ -710,7 +710,7 @@ export default function MatchDetailPage() {
                 </div>
               </div>
 
-              {/* Current Bowlers */}
+              {/* Current Bowler (Only the active bowler on strike end) */}
               <div className="p-3 sm:p-4 bg-gray-50/30">
                 <div className="grid grid-cols-12 gap-1 text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-2 px-1">
                   <div className="col-span-6 sm:col-span-5 text-left">Current Bowler</div>
@@ -724,31 +724,33 @@ export default function MatchDetailPage() {
                 </div>
 
                 <div className="space-y-1">
-                  {live.bowlers && live.bowlers.length > 0 ? (
-                    live.bowlers.slice(0, 2).map((bowl, idx) => (
-                      <div
-                        key={idx}
-                        className="grid grid-cols-12 gap-1 px-2.5 py-2 rounded-xl items-center bg-white border border-gray-200/70 shadow-2xs"
-                      >
+                  {live.bowlers && live.bowlers.length > 0 ? (() => {
+                    const latestBall = liveLatestCommentaries.find((c) => isRealDelivery(c) && c.bowler_id);
+                    const activeBowler =
+                      (latestBall?.bowler_id
+                        ? live.bowlers.find((b) => String(b.bowler_id) === String(latestBall.bowler_id))
+                        : undefined) || live.bowlers[0];
+                    return (
+                      <div className="grid grid-cols-12 gap-1 px-2.5 py-2 rounded-xl items-center bg-white border border-gray-200/70 shadow-2xs">
                         <div className="col-span-6 sm:col-span-5 min-w-0 pr-1">
                           <button
                             type="button"
-                            onClick={() => handleOpenPlayerStats(bowl.bowler_id, bowl.name)}
+                            onClick={() => handleOpenPlayerStats(activeBowler.bowler_id, activeBowler.name)}
                             className="text-left font-extrabold text-blue-600 hover:text-red-600 text-xs sm:text-sm tracking-tight truncate block transition cursor-pointer"
                           >
-                            {bowl.name}
+                            {activeBowler.name}
                           </button>
                         </div>
                         <div className="col-span-6 sm:col-span-7 grid grid-cols-5 text-right font-numeric text-xs sm:text-sm items-center">
-                          <span className="text-gray-800 font-semibold">{bowl.overs}</span>
-                          <span className="text-gray-600">{bowl.maidens}</span>
-                          <span className="text-gray-600">{bowl.runs_conceded}</span>
-                          <span className="font-black text-red-600">{bowl.wickets}</span>
-                          <span className="text-gray-500 text-[11px] sm:text-xs">{bowl.econ}</span>
+                          <span className="text-gray-800 font-semibold">{activeBowler.overs}</span>
+                          <span className="text-gray-600">{activeBowler.maidens}</span>
+                          <span className="text-gray-600">{activeBowler.runs_conceded}</span>
+                          <span className="font-black text-red-600">{activeBowler.wickets}</span>
+                          <span className="text-gray-500 text-[11px] sm:text-xs">{activeBowler.econ}</span>
                         </div>
                       </div>
-                    ))
-                  ) : (
+                    );
+                  })() : (
                     <div className="text-xs text-gray-400 italic p-2">Bowler being assigned...</div>
                   )}
                 </div>
@@ -973,14 +975,14 @@ export default function MatchDetailPage() {
         })()}
 
         {/* ============================================================ */}
-        {/* 3. SECTION NAVIGATION TABS (CricRocket Clean Style)          */}
+        {/* 3. SECTION NAVIGATION TABS (Consistent font-bold, zero shift) */}
         {/* ============================================================ */}
         <div className="border-b border-gray-200 bg-white sm:bg-transparent -mx-3 px-3 sm:mx-0 sm:px-0">
-          <div className="flex items-center gap-6 sm:gap-8 overflow-x-auto scrollbar-hide text-xs sm:text-sm font-bold">
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-x-5 gap-y-1 sm:gap-8 text-xs sm:text-sm font-bold">
             <button
               onClick={() => setActiveTab('scorecard')}
-              className={`py-2.5 relative whitespace-nowrap transition-colors cursor-pointer ${activeTab === 'scorecard'
-                ? 'text-red-600 font-black after:content-[""] after:absolute after:bottom-0 after:left-0 after:right-0 after:h-[2.5px] after:bg-red-600'
+              className={`py-2.5 relative whitespace-nowrap shrink-0 transition-colors cursor-pointer ${activeTab === 'scorecard'
+                ? 'text-red-600 after:content-[""] after:absolute after:bottom-0 after:left-0 after:right-0 after:h-[2.5px] after:bg-red-600'
                 : 'text-gray-500 hover:text-gray-900'
                 }`}
             >
@@ -988,8 +990,8 @@ export default function MatchDetailPage() {
             </button>
             <button
               onClick={() => setActiveTab('commentary')}
-              className={`py-2.5 relative whitespace-nowrap transition-colors cursor-pointer ${activeTab === 'commentary'
-                ? 'text-red-600 font-black after:content-[""] after:absolute after:bottom-0 after:left-0 after:right-0 after:h-[2.5px] after:bg-red-600'
+              className={`py-2.5 relative whitespace-nowrap shrink-0 transition-colors cursor-pointer ${activeTab === 'commentary'
+                ? 'text-red-600 after:content-[""] after:absolute after:bottom-0 after:left-0 after:right-0 after:h-[2.5px] after:bg-red-600'
                 : 'text-gray-500 hover:text-gray-900'
                 }`}
             >
@@ -997,8 +999,8 @@ export default function MatchDetailPage() {
             </button>
             <button
               onClick={() => setActiveTab('stats')}
-              className={`py-2.5 relative whitespace-nowrap transition-colors cursor-pointer ${activeTab === 'stats'
-                ? 'text-red-600 font-black after:content-[""] after:absolute after:bottom-0 after:left-0 after:right-0 after:h-[2.5px] after:bg-red-600'
+              className={`py-2.5 relative whitespace-nowrap shrink-0 transition-colors cursor-pointer ${activeTab === 'stats'
+                ? 'text-red-600 after:content-[""] after:absolute after:bottom-0 after:left-0 after:right-0 after:h-[2.5px] after:bg-red-600'
                 : 'text-gray-500 hover:text-gray-900'
                 }`}
             >
@@ -1006,8 +1008,8 @@ export default function MatchDetailPage() {
             </button>
             <button
               onClick={() => setActiveTab('playing11')}
-              className={`py-2.5 relative whitespace-nowrap transition-colors cursor-pointer ${activeTab === 'playing11'
-                ? 'text-red-600 font-black after:content-[""] after:absolute after:bottom-0 after:left-0 after:right-0 after:h-[2.5px] after:bg-red-600'
+              className={`py-2.5 relative whitespace-nowrap shrink-0 transition-colors cursor-pointer ${activeTab === 'playing11'
+                ? 'text-red-600 after:content-[""] after:absolute after:bottom-0 after:left-0 after:right-0 after:h-[2.5px] after:bg-red-600'
                 : 'text-gray-500 hover:text-gray-900'
                 }`}
             >
@@ -1015,8 +1017,8 @@ export default function MatchDetailPage() {
             </button>
             <button
               onClick={() => setActiveTab('info')}
-              className={`py-2.5 relative whitespace-nowrap transition-colors cursor-pointer ${activeTab === 'info'
-                ? 'text-red-600 font-black after:content-[""] after:absolute after:bottom-0 after:left-0 after:right-0 after:h-[2.5px] after:bg-red-600'
+              className={`py-2.5 relative whitespace-nowrap shrink-0 transition-colors cursor-pointer ${activeTab === 'info'
+                ? 'text-red-600 after:content-[""] after:absolute after:bottom-0 after:left-0 after:right-0 after:h-[2.5px] after:bg-red-600'
                 : 'text-gray-500 hover:text-gray-900'
                 }`}
             >
@@ -1326,7 +1328,7 @@ export default function MatchDetailPage() {
               </div>
 
               {/* Modern Commentary Filters */}
-              <div className="flex items-center gap-1.5 self-start sm:self-auto bg-gray-100/90 p-1 rounded-xl border border-gray-200/70 overflow-x-auto scrollbar-hide max-w-full">
+              <div className="flex flex-wrap items-center gap-1.5 self-start sm:self-auto bg-gray-100/90 p-1 rounded-xl border border-gray-200/70 max-w-full">
                 <button
                   type="button"
                   onClick={() => setCommentaryFilter('all')}
@@ -1374,7 +1376,7 @@ export default function MatchDetailPage() {
 
             {/* Per-Inning Commentary Selector (uses Match Innings Commentary API) */}
             {innings.length > 0 && (
-              <div className="px-4 py-2.5 bg-gray-50/70 border-b border-gray-100 flex items-center gap-1.5 overflow-x-auto scrollbar-hide">
+              <div className="px-4 py-2.5 bg-gray-50/70 border-b border-gray-100 flex flex-wrap items-center gap-1.5">
                 <span className="text-[10.5px] font-bold text-gray-500 uppercase tracking-wider mr-1 shrink-0">
                   Innings:
                 </span>
@@ -1552,7 +1554,7 @@ export default function MatchDetailPage() {
         {/* TAB: STATS & CHARTS (Manhattan, Venue Stats & Wagon Wheel)  */}
         {/* ============================================================ */}
         {activeTab === 'stats' && matchId && (
-          <MatchStatsChartsPanel matchId={matchId} />
+          <MatchStatsChartsPanel matchId={matchId} innings={innings} />
         )}
 
         {/* ============================================================ */}

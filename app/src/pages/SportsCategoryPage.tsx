@@ -15,6 +15,7 @@ import { getPublishedBlogsByCategory, getActiveVideosByCategory } from '../servi
 import { getAllMatches } from '../services/cricketApi';
 import TeamFlag from '../components/common/TeamFlag';
 import PageHeroHeader from '../components/common/PageHeroHeader';
+import { sanitizeHref } from '../lib/validation';
 import type { Blog, Video } from '../types';
 
 const CRICKET_MATCH_SLUGS = new Set(['cricket', 'ipl', 'international', 'bbl']);
@@ -328,7 +329,7 @@ export default function SportsCategoryPage() {
               {blogs.map((blog) => (
                 <a
                   key={blog.id}
-                  href={blog.original_url}
+                  href={sanitizeHref(blog.original_url, '#')}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="group bg-white rounded-2xl shadow-2xs border border-gray-200/90 hover:border-red-300 overflow-hidden hover:shadow-md hover:-translate-y-0.5 transition-[transform,box-shadow,border-color] duration-200 flex flex-col justify-between"

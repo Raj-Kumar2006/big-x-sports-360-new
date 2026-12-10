@@ -1,15 +1,12 @@
 // Real-Time Live Stream Engine for EntitySport Cricket Exchange
-// Combines: WebSocket feed + Supabase Realtime PUSH webhook channel + Low-latency Ball Event polling
+// Combines: Supabase Realtime PUSH webhook channel + visibility/network-aware smart polling via cricket-proxy.
+// Zero private cricket tokens ever touch client JavaScript or WebSocket URLs.
 
 import { supabase } from '../lib/supabase';
-import {
-  getEntitySportApiToken,
-  getMatchBallEvent,
-  getMatchOdds,
-} from './cricketApi';
+import { getMatchBallEvent, getMatchOdds } from './cricketApi';
 import type { MatchOddsResponse } from '../types';
 
-export type StreamTransport = 'websocket' | 'push' | 'live-poll' | 'idle';
+export type StreamTransport = 'push' | 'live-poll' | 'idle';
 
 export interface LiveStreamPayload {
   match_id: number | string;
@@ -34,10 +31,9 @@ export interface LiveStreamSubscription {
 }
 
 /**
- * Subscribe to real-time updates for a cricket match across all supported transports:
- * 1. EntitySport WebSocket (when VITE_ENTITYSPORT_WS_URL is configured / enabled)
- * 2. EntitySport PUSH Webhook stream via Supabase Realtime (`entitysport_push`)
- * 3. Fast Ball Event + Live Odds fallback polling for active live matches
+ * Subscribe to real-time updates for a cricket match across secure transports:
+ * 1. EntitySport PUSH Webhook stream via Supabase Realtime (`entitysport_push_<match_id>`)
+ * 2. Smart visibility & offline-aware polling via shared-cache `cricket-proxy`
  */
 export function subscribeToMatchLiveStream(
   matchId: number | string,
@@ -47,10 +43,8 @@ export function subscribeToMatchLiveStream(
   const numericId = Number(matchId);
   let closed = false;
   let transport: StreamTransport = isLiveMatch ? 'live-poll' : 'idle';
-  let ws: WebSocket | null = null;
   let ballTimer: ReturnType<typeof setInterval> | null = null;
   let oddsTimer: ReturnType<typeof setInterval> | null = null;
-  let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   let lastBallEvent = '';
 
   const notifyTransport = (next: StreamTransport) => {
@@ -58,7 +52,14 @@ export function subscribeToMatchLiveStream(
     handlers.onTransportChange?.(next);
   };
 
-  // Emit an incoming real-time payload (from WebSocket or PUSH webhook)
+  const canPollNow = () => {
+    if (closed || !isLiveMatch) return false;
+    if (typeof document !== 'undefined' && document.hidden) return false;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
+    return true;
+  };
+
+  // Emit an incoming real-time payload (from PUSH webhook)
   const handleRealtimeMessage = (rawData: any, source: StreamTransport) => {
     if (closed || !rawData || typeof rawData !== 'object') return;
     const payload = rawData.response || rawData.data || rawData;
@@ -98,94 +99,21 @@ export function subscribeToMatchLiveStream(
     });
   };
 
-  // 1. EntitySport PUSH Data listener via Supabase Realtime + Custom DOM event
-  const pushChannel = supabase
-    .channel(`entitysport_push_${matchId}`)
-    .on('broadcast', { event: 'match_update' }, (msg) => {
-      if (closed) return;
-      notifyTransport('push');
-      handleRealtimeMessage(msg.payload, 'push');
-    })
-    .subscribe();
+  // 1. EntitySport PUSH Data listener via Supabase Realtime (live matches only)
+  const pushChannel = isLiveMatch
+    ? supabase
+        .channel(`entitysport_push_${matchId}`)
+        .on('broadcast', { event: 'match_update' }, (msg) => {
+          if (closed) return;
+          notifyTransport('push');
+          handleRealtimeMessage(msg.payload, 'push');
+        })
+        .subscribe()
+    : null;
 
-  const handleWindowPush = (e: Event) => {
-    const custom = e as CustomEvent;
-    if (custom?.detail) {
-      notifyTransport('push');
-      handleRealtimeMessage(custom.detail, 'push');
-    }
-  };
-  if (typeof window !== 'undefined') {
-    window.addEventListener('entitysport_push_data', handleWindowPush);
-  }
-
-  // 2. EntitySport WebSocket client (connects when WS URL env is set or explicitly enabled)
-  const configuredWsUrl = (import.meta.env.VITE_ENTITYSPORT_WS_URL || '').trim();
-  const enableDefaultWs = import.meta.env.VITE_ENABLE_ENTITYSPORT_WS === 'true';
-  const wsBaseUrl = configuredWsUrl || (enableDefaultWs ? 'wss://webhook.entitysport.com:8087' : '');
-
-  const connectWebSocket = () => {
-    if (closed || !wsBaseUrl || typeof WebSocket === 'undefined') return;
-    try {
-      const token = getEntitySportApiToken();
-      const wsUrl = wsBaseUrl.includes('token=')
-        ? wsBaseUrl
-        : `${wsBaseUrl}${wsBaseUrl.includes('?') ? '&' : '?'}token=${encodeURIComponent(token)}`;
-
-      ws = new WebSocket(wsUrl);
-
-      ws.onopen = () => {
-        if (closed) return;
-        notifyTransport('websocket');
-        try {
-          ws?.send(
-            JSON.stringify({
-              token,
-              match_id: numericId,
-              subscribe: ['scorecard', 'ball_event', 'odds'],
-            })
-          );
-        } catch {
-          // Ignore send handshake failure
-        }
-      };
-
-      ws.onmessage = (event) => {
-        if (closed || !event?.data) return;
-        try {
-          const parsed = JSON.parse(event.data);
-          handleRealtimeMessage(parsed, 'websocket');
-        } catch {
-          // Ignore non-JSON heartbeat frames
-        }
-      };
-
-      ws.onerror = () => {
-        if (!closed && isLiveMatch) {
-          notifyTransport('live-poll');
-        }
-      };
-
-      ws.onclose = () => {
-        ws = null;
-        if (closed) return;
-        if (isLiveMatch) {
-          notifyTransport('live-poll');
-          reconnectTimer = setTimeout(connectWebSocket, 15000);
-        }
-      };
-    } catch {
-      if (isLiveMatch) notifyTransport('live-poll');
-    }
-  };
-
-  if (wsBaseUrl && isLiveMatch) {
-    connectWebSocket();
-  }
-
-  // 3. Initial Ball Event & Live Odds sync + low-latency polling when match is live
+  // 2. Smart Ball Event & Live Odds sync via shared-cache proxy when match is live
   const syncBallEventOnce = async () => {
-    if (closed || (typeof document !== 'undefined' && document.hidden)) return;
+    if (!canPollNow()) return;
     try {
       const res = await getMatchBallEvent(matchId);
       if (!closed && res?.ball_event && res.ball_event !== lastBallEvent) {
@@ -198,7 +126,7 @@ export function subscribeToMatchLiveStream(
   };
 
   const syncOddsOnce = async () => {
-    if (closed || (typeof document !== 'undefined' && document.hidden)) return;
+    if (!canPollNow()) return;
     try {
       const odds = await getMatchOdds(matchId);
       if (!closed && odds) {
@@ -209,13 +137,21 @@ export function subscribeToMatchLiveStream(
     }
   };
 
+  const handleVisibilityChange = () => {
+    if (canPollNow()) {
+      void syncBallEventOnce();
+    }
+  };
+
   if (isLiveMatch) {
-    notifyTransport(ws ? 'websocket' : 'live-poll');
+    notifyTransport('live-poll');
     void syncBallEventOnce();
     void syncOddsOnce();
-    // Balanced polling intervals to keep API hit usage low when WS/PUSH is inactive
-    ballTimer = setInterval(syncBallEventOnce, 10000);
+    ballTimer = setInterval(syncBallEventOnce, 20000);
     oddsTimer = setInterval(syncOddsOnce, 25000);
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleVisibilityChange);
+    }
   } else {
     notifyTransport('idle');
   }
@@ -226,17 +162,12 @@ export function subscribeToMatchLiveStream(
       closed = true;
       if (ballTimer) clearInterval(ballTimer);
       if (oddsTimer) clearInterval(oddsTimer);
-      if (reconnectTimer) clearTimeout(reconnectTimer);
-      if (ws) {
-        try {
-          ws.close();
-        } catch {}
-        ws = null;
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', handleVisibilityChange);
       }
-      if (typeof window !== 'undefined') {
-        window.removeEventListener('entitysport_push_data', handleWindowPush);
+      if (pushChannel) {
+        void supabase.removeChannel(pushChannel);
       }
-      void supabase.removeChannel(pushChannel);
     },
   };
 }

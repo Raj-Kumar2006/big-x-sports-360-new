@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react';
 import { BarChart3, Compass, MapPin, TrendingUp, AlertCircle } from 'lucide-react';
 import { getMatchStatistics, getMatchWagonWheel } from '../../services/cricketApi';
-import type { MatchStatisticsResponse, MatchWagonWheelResponse } from '../../types';
+import type { Batsman, Innings, MatchStatisticsResponse, MatchWagonWheelResponse } from '../../types';
 
 interface MatchStatsChartsPanelProps {
   matchId: string | number;
+  innings?: Innings[];
 }
 
-export default function MatchStatsChartsPanel({ matchId }: MatchStatsChartsPanelProps) {
+export default function MatchStatsChartsPanel({ matchId, innings: scorecardInnings = [] }: MatchStatsChartsPanelProps) {
   const [stats, setStats] = useState<MatchStatisticsResponse | null>(null);
   const [wagon, setWagon] = useState<MatchWagonWheelResponse | null>(null);
   const [selectedInningIdx, setSelectedInningIdx] = useState(0);
@@ -92,13 +93,13 @@ export default function MatchStatsChartsPanel({ matchId }: MatchStatsChartsPanel
           </div>
 
           {innings.length > 0 && (
-            <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide">
+            <div className="flex flex-wrap items-center gap-1.5">
               {innings.map((inn, idx) => (
                 <button
                   key={inn.inning_id || idx}
                   type="button"
                   onClick={() => setSelectedInningIdx(idx)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition whitespace-nowrap cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
                     safeIdx === idx
                       ? 'bg-red-600 text-white shadow-xs'
                       : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
@@ -232,15 +233,17 @@ export default function MatchStatsChartsPanel({ matchId }: MatchStatsChartsPanel
           )}
         </div>
 
-        {/* Wagon Wheel Map */}
+        {/* Wagon Wheel & Shot Breakdown */}
         <div className="lg:col-span-6 bg-white border border-gray-200 rounded-2xl p-4 sm:p-5 shadow-xs space-y-3">
           <div className="flex items-center justify-between border-b border-gray-100 pb-3">
             <div className="flex items-center gap-2">
               <Compass className="w-4 h-4 text-red-600" />
-              <h4 className="font-extrabold text-sm sm:text-base text-gray-900">Match Wagon Wheel</h4>
+              <h4 className="font-extrabold text-sm sm:text-base text-gray-900">
+                {wagon?.available && wagon.wagons.length > 0 ? 'Match Wagon Wheel' : 'Scoring & Boundary Split'}
+              </h4>
             </div>
             <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-gray-100 text-gray-600">
-              Shot Map
+              {wagon?.available && wagon.wagons.length > 0 ? 'Shot Map' : 'Run Breakdown'}
             </span>
           </div>
 
@@ -278,16 +281,82 @@ export default function MatchStatsChartsPanel({ matchId }: MatchStatsChartsPanel
                 <div className="flex items-center gap-2"><span className="w-3 h-0.5 bg-slate-300 inline-block" /> 1s / 2s / 3s</div>
               </div>
             </div>
-          ) : (
-            <div className="py-8 px-4 text-center bg-gray-50 rounded-xl border border-dashed border-gray-200 space-y-1.5">
-              <p className="text-xs font-bold text-gray-700">
-                {wagon?.reason || 'No shot coordinate data available for this fixture.'}
-              </p>
-              <p className="text-[11px] text-gray-500">
-                Endpoint wired: <code className="text-gray-700">/matches/{matchId}/wagons</code>
-              </p>
-            </div>
-          )}
+          ) : (() => {
+            const matchedInning =
+              scorecardInnings.find((si) => String(si.iid || si.number || '') === String(activeInning?.inning_id || '')) ||
+              scorecardInnings[safeIdx];
+            const batsmen = matchedInning?.batsmen || [];
+            if (batsmen.length === 0) {
+              return (
+                <div className="py-8 px-4 text-center bg-gray-50 rounded-xl border border-dashed border-gray-200">
+                  <p className="text-xs font-semibold text-gray-600">
+                    Shot coordinate data is not available for this fixture yet.
+                  </p>
+                </div>
+              );
+            }
+            const totalSixes = batsmen.reduce((s: number, b: Batsman) => s + Number(b.sixes || 0), 0);
+            const totalFours = batsmen.reduce((s: number, b: Batsman) => s + Number(b.fours || 0), 0);
+            const sixRuns = totalSixes * 6;
+            const fourRuns = totalFours * 4;
+            const batTotal = batsmen.reduce((s: number, b: Batsman) => s + Number(b.runs || 0), 0);
+            const runningRuns = Math.max(0, batTotal - sixRuns - fourRuns);
+            const rawEx = (matchedInning as any)?.extra_runs || matchedInning?.extras;
+            const extrasRuns = typeof rawEx === 'object' && rawEx !== null ? Number(rawEx.total || 0) : Number(rawEx || 0);
+            const grandTotal = Math.max(1, sixRuns + fourRuns + runningRuns + extrasRuns);
+            const pctSix = Math.round((sixRuns / grandTotal) * 100);
+            const pctFour = Math.round((fourRuns / grandTotal) * 100);
+            const pctRun = Math.round((runningRuns / grandTotal) * 100);
+            const pctExt = Math.max(0, 100 - pctSix - pctFour - pctRun);
+            const boundaryPct = Math.round(((sixRuns + fourRuns) / grandTotal) * 100);
+
+            return (
+              <div className="space-y-3.5">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-bold text-gray-700 truncate">
+                    {matchedInning?.name || activeInning?.name || `Innings ${safeIdx + 1}`}
+                  </span>
+                  <span className="font-bold text-red-600 font-numeric shrink-0">
+                    {boundaryPct}% in boundaries
+                  </span>
+                </div>
+
+                <div className="h-3 w-full rounded-full overflow-hidden flex bg-gray-100">
+                  {pctFour > 0 && <div style={{ width: `${pctFour}%` }} className="bg-sky-500" title={`Fours: ${fourRuns} runs`} />}
+                  {pctSix > 0 && <div style={{ width: `${pctSix}%` }} className="bg-purple-600" title={`Sixes: ${sixRuns} runs`} />}
+                  {pctRun > 0 && <div style={{ width: `${pctRun}%` }} className="bg-emerald-500" title={`1s/2s/3s: ${runningRuns} runs`} />}
+                  {pctExt > 0 && <div style={{ width: `${pctExt}%` }} className="bg-amber-400" title={`Extras: ${extrasRuns} runs`} />}
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+                  <div className="rounded-xl border border-sky-200/80 bg-sky-50/70 p-2.5">
+                    <span className="text-[10px] font-bold uppercase text-sky-700 block">Fours (4s)</span>
+                    <span className="text-base font-black text-gray-900 font-numeric">{totalFours}</span>
+                    <span className="text-[11px] text-gray-500 block font-numeric">{fourRuns} runs</span>
+                  </div>
+                  <div className="rounded-xl border border-purple-200/80 bg-purple-50/70 p-2.5">
+                    <span className="text-[10px] font-bold uppercase text-purple-700 block">Sixes (6s)</span>
+                    <span className="text-base font-black text-gray-900 font-numeric">{totalSixes}</span>
+                    <span className="text-[11px] text-gray-500 block font-numeric">{sixRuns} runs</span>
+                  </div>
+                  <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/70 p-2.5">
+                    <span className="text-[10px] font-bold uppercase text-emerald-700 block">1s / 2s / 3s</span>
+                    <span className="text-base font-black text-gray-900 font-numeric">{runningRuns}</span>
+                    <span className="text-[11px] text-gray-500 block font-numeric">{pctRun}% runs</span>
+                  </div>
+                  <div className="rounded-xl border border-amber-200/80 bg-amber-50/70 p-2.5">
+                    <span className="text-[10px] font-bold uppercase text-amber-700 block">Extras</span>
+                    <span className="text-base font-black text-gray-900 font-numeric">{extrasRuns}</span>
+                    <span className="text-[11px] text-gray-500 block font-numeric">{pctExt}% runs</span>
+                  </div>
+                </div>
+
+                <p className="text-[11px] text-gray-500">
+                  Field shot coordinates are not included in the live feed for this fixture.
+                </p>
+              </div>
+            );
+          })()}
         </div>
       </div>
     </div>

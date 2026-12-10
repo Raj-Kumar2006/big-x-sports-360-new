@@ -293,6 +293,8 @@ export interface SquadPlayer {
 export interface CommentaryItem {
   event_id?: string;
   event?: string;
+  batsman_id?: string | number;
+  bowler_id?: string | number;
   over: string;
   ball: string;
   score: number;

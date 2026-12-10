@@ -160,7 +160,7 @@ export default function CompetitionsPage() {
           }
           bottomSlot={
             selectedCid ? (
-              <div className="flex items-center gap-2 overflow-x-auto scrollbar-hide">
+              <div className="flex flex-wrap items-center gap-2">
                 {[
                   { id: 'matches', label: `Matches (${matches.length})`, icon: Calendar },
                   { id: 'squads', label: `Squads (${squads.length})`, icon: Users },

@@ -28,6 +28,7 @@ import {
   getActiveVideos,
 } from '../../services/contentService';
 import TeamFlag from '../common/TeamFlag';
+import { sanitizeHref } from '../../lib/validation';
 
 // Navigation Menu
 const navLinks = [
@@ -247,11 +248,12 @@ export default function Header() {
     };
   }, [searchQuery, allMatches, tournaments, otherSports, blogs, videos]);
 
-  const navigateOrOpen = (href: string) => {
+  const navigateOrOpen = (rawHref: string) => {
+    const href = sanitizeHref(rawHref, '');
     if (!href) return;
     if (/^https?:\/\//i.test(href)) {
       window.open(href, '_blank', 'noopener,noreferrer');
-    } else {
+    } else if (href.startsWith('/')) {
       navigate(href);
     }
   };
@@ -269,11 +271,11 @@ export default function Header() {
       setSearchQuery('');
       setIsSearchOpen(false);
     } else if (filteredResults.blogs.length > 0 && filteredResults.blogs[0].original_url) {
-      window.open(filteredResults.blogs[0].original_url, '_blank', 'noopener,noreferrer');
+      navigateOrOpen(filteredResults.blogs[0].original_url);
       setSearchQuery('');
       setIsSearchOpen(false);
     } else if (filteredResults.videos.length > 0 && filteredResults.videos[0].youtube_url) {
-      window.open(filteredResults.videos[0].youtube_url, '_blank', 'noopener,noreferrer');
+      navigateOrOpen(filteredResults.videos[0].youtube_url);
       setSearchQuery('');
       setIsSearchOpen(false);
     }

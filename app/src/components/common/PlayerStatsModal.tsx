@@ -102,17 +102,17 @@ export default function PlayerStatsModal({
   const hasBowling = bowlingStats && Number(bowlingStats.innings || 0) > 0;
 
   return createPortal(
-    <div className="fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs">
       {/* Click outside backdrop */}
       <div className="fixed inset-0" onClick={onClose} />
 
-      {/* Modal Card - Clean White Card */}
-      <div className="relative w-full max-w-2xl bg-white border border-gray-200 rounded-2xl shadow-2xl overflow-hidden z-10 flex flex-col max-h-[90vh] text-gray-900 animate-in zoom-in-95 duration-200">
+      {/* Modal Card - Clean White Card with Fixed Height (prevents tab bar jumping on format switch) */}
+      <div className="relative w-full max-w-2xl bg-white border border-gray-200 rounded-2xl shadow-2xl overflow-hidden z-10 flex flex-col h-[86dvh] sm:h-[640px] max-h-[90dvh] text-gray-900">
         
         {/* ============================================================ */}
         {/* 1. PLAYER HERO HEADER                                        */}
         {/* ============================================================ */}
-        <div className="p-5 sm:p-6 bg-gradient-to-r from-gray-50 via-slate-50/60 to-white border-b border-gray-200 flex items-start justify-between gap-4">
+        <div className="p-4 sm:p-6 bg-gradient-to-r from-gray-50 via-slate-50/60 to-white border-b border-gray-200 flex items-start justify-between gap-4 shrink-0">
           <div className="flex items-center gap-4 min-w-0">
             {/* Player Avatar / Monogram */}
             <div className="w-13 h-13 sm:w-14 sm:h-14 rounded-2xl bg-gradient-to-br from-red-600 to-rose-700 text-white flex items-center justify-center font-black text-xl shadow-sm shrink-0">
@@ -216,17 +216,18 @@ export default function PlayerStatsModal({
         </div>
 
         {/* ============================================================ */}
-        {/* 2. FORMAT SWITCHER TABS                                      */}
+        {/* 2. FORMAT SWITCHER TABS (Pinned, Wrapped, Zero-Shift)        */}
         {/* ============================================================ */}
-        <div className="px-5 sm:px-6 py-2.5 bg-gray-50/80 border-b border-gray-200 overflow-x-auto scrollbar-hide">
-          <div className="inline-flex gap-1 bg-gray-100 p-1 rounded-xl border border-gray-200/60">
+        <div className="px-4 sm:px-6 py-2.5 bg-gray-50/90 border-b border-gray-200 shrink-0">
+          <div className="flex flex-wrap gap-1 bg-gray-100 p-1 rounded-xl border border-gray-200/60">
             {FORMAT_TABS.map((fmt) => (
               <button
                 key={fmt.key}
+                type="button"
                 onClick={() => setActiveFormat(fmt.key)}
-                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition whitespace-nowrap cursor-pointer ${
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
                   activeFormat === fmt.key
-                    ? 'bg-red-600 text-white shadow-xs font-black'
+                    ? 'bg-red-600 text-white shadow-xs'
                     : 'text-gray-600 hover:text-gray-950 hover:bg-white/80'
                 }`}
               >
@@ -239,7 +240,7 @@ export default function PlayerStatsModal({
         {/* ============================================================ */}
         {/* 3. MODAL BODY (STATS & GRIDS)                                */}
         {/* ============================================================ */}
-        <div className="p-5 sm:p-6 overflow-y-auto space-y-6 flex-1 bg-white">
+        <div className="p-4 sm:p-6 overflow-y-auto overscroll-contain space-y-6 flex-1 min-h-0 bg-white">
           {loading ? (
             <div className="space-y-5 animate-pulse py-4">
               {/* Batting Skeleton */}
@@ -465,7 +466,7 @@ export default function PlayerStatsModal({
         {/* ============================================================ */}
         {/* 4. FOOTER                                                    */}
         {/* ============================================================ */}
-        <div className="px-5 sm:px-6 py-3.5 bg-gray-50 border-t border-gray-200 flex items-center justify-between text-xs text-gray-500">
+        <div className="px-4 sm:px-6 py-3.5 bg-gray-50 border-t border-gray-200 flex items-center justify-between text-xs text-gray-500 shrink-0">
           <span className="font-medium">BIG X SPORTS 360 · Player Career Analytics</span>
           <button
             onClick={onClose}

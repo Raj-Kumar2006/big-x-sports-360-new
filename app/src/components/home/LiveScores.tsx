@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { getAllMatches, getLiveMatches, getMultipleMatchOdds } from '../../services/cricketApi';
+import { getAllMatches, getLiveMatches, getMultipleMatchOdds, getLastSyncStatus } from '../../services/cricketApi';
 import TeamFlag from '../common/TeamFlag';
 import AllFixturesModal from '../common/AllFixturesModal';
 
@@ -237,6 +237,10 @@ export default function LiveScores() {
   const [oddsMap, setOddsMap] = useState<Record<string, any>>({});
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [syncInfo, setSyncInfo] = useState<{ lastUpdatedAt: number; isStale: boolean }>({
+    lastUpdatedAt: 0,
+    isStale: false,
+  });
   const scrollRef = useRef<HTMLDivElement>(null);
 
   // Load matches on mount + refresh only live scores cleanly at conservative interval
@@ -336,6 +340,7 @@ export default function LiveScores() {
           const mappedApi = mapApiMatches(items);
           hasLiveMatches = mappedApi.some((m) => m.is_live);
           setMatches(mappedApi);
+          setSyncInfo(getLastSyncStatus());
           syncLiveOdds(mappedApi);
         } else {
           setMatches((prev) => (prev.length > 0 ? prev : []));
@@ -350,9 +355,17 @@ export default function LiveScores() {
     };
 
     const refreshLiveOnly = async () => {
-      if (cancelled || !hasLiveMatches || (typeof document !== 'undefined' && document.hidden)) return;
+      if (
+        cancelled ||
+        !hasLiveMatches ||
+        (typeof document !== 'undefined' && document.hidden) ||
+        (typeof navigator !== 'undefined' && navigator.onLine === false)
+      ) {
+        setSyncInfo(getLastSyncStatus());
+        return;
+      }
       try {
-        // Refresh ONLY live matches (1 API call instead of 3)
+        // Refresh ONLY live matches
         const liveRes = await getLiveMatches();
         if (cancelled || !liveRes?.items) return;
         const liveMapped = mapApiMatches(liveRes.items);
@@ -367,9 +380,10 @@ export default function LiveScores() {
           });
           return updated;
         });
+        setSyncInfo(getLastSyncStatus());
         syncLiveOdds(liveMapped, true);
       } catch {
-        // Keep last state on transient error
+        setSyncInfo(getLastSyncStatus());
       }
     };
 
@@ -466,6 +480,21 @@ export default function LiveScores() {
               );
             })}
           </div>
+
+          {syncInfo.isStale && syncInfo.lastUpdatedAt > 0 && (
+            <span
+              className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-[10.5px] font-semibold text-amber-700 shrink-0 ml-2"
+              title="Showing last cached snapshot while refreshing upstream feed"
+            >
+              Updated{' '}
+              {new Date(syncInfo.lastUpdatedAt).toLocaleTimeString('en-IN', {
+                timeZone: 'Asia/Kolkata',
+                hour: '2-digit',
+                minute: '2-digit',
+              })}{' '}
+              IST
+            </span>
+          )}
         </div>
 
         {/* Carousel Row */}

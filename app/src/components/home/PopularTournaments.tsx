@@ -2,6 +2,7 @@ import { useState, useRef, useEffect, useMemo } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { getActiveTournaments, getStorageUrl } from '../../services/contentService';
+import { sanitizeHref } from '../../lib/validation';
 import { cn } from '../../lib/utils';
 import type { Tournament } from '../../types';
 
@@ -66,7 +67,7 @@ export default function PopularTournaments() {
         id: t.id,
         title: t.title,
         image: resolveTournamentImage(t.image_path),
-        url: t.redirect_url || '/sports/cricket',
+        url: sanitizeHref(t.redirect_url, '/sports/cricket'),
         category: t.category || 'Cricket',
       }))
       .filter((card) => Boolean(card.image));

@@ -9,7 +9,7 @@ import { logActivity } from './contentService';
 export const INACTIVITY_TIMEOUT_MS = 15 * 60 * 1000; // 15 minutes
 export const MAX_SESSION_LIFETIME_MS = 8 * 60 * 60 * 1000; // 8 hours
 export const MAX_LOGIN_ATTEMPTS = 5;
-export const LOCKOUT_DURATION_MS = 15 * 60 * 1000; // 15 minutes
+export const LOCKOUT_DURATION_MS = 5 * 60 * 1000; // 5 minutes
 
 const STORAGE_KEYS = {
   SESSION_META: 'bigx_session_meta',
@@ -98,7 +98,7 @@ export function recordFailedLoginAttempt(identifier: string): LockoutStatus {
       logSecurityAudit({
         action: 'lockout_triggered',
         email: identifier,
-        details: `Account temporarily locked for 15 minutes due to ${MAX_LOGIN_ATTEMPTS} consecutive failed login attempts.`,
+        details: `Account temporarily locked for 5 minutes due to ${MAX_LOGIN_ATTEMPTS} consecutive failed login attempts.`,
       });
 
       return {
@@ -133,6 +133,23 @@ export function resetLoginAttempts(): void {
     localStorage.removeItem(STORAGE_KEYS.LOGIN_ATTEMPTS);
     localStorage.removeItem(STORAGE_KEYS.LOCKOUT_UNTIL);
   } catch {}
+}
+
+/**
+ * Syncs client lockout countdown with authoritative Supabase server lockout duration.
+ */
+export function syncServerLockout(remainingSeconds: number): LockoutStatus {
+  const safeSec = Math.max(1, Math.ceil(remainingSeconds));
+  try {
+    const lockoutUntil = Date.now() + safeSec * 1000;
+    localStorage.setItem(STORAGE_KEYS.LOGIN_ATTEMPTS, String(MAX_LOGIN_ATTEMPTS));
+    localStorage.setItem(STORAGE_KEYS.LOCKOUT_UNTIL, String(lockoutUntil));
+  } catch {}
+  return {
+    isLocked: true,
+    remainingSeconds: safeSec,
+    attemptsRemaining: 0,
+  };
 }
 
 // ============================================================

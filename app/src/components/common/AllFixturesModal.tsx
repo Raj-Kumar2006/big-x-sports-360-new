@@ -123,7 +123,7 @@ export default function AllFixturesModal({
         {/* Filter Controls Row */}
         <div className="px-3.5 py-3 sm:px-5 border-b border-gray-200/80 bg-white flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 shrink-0">
           {/* Status Filter Pills */}
-          <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide pb-0.5 sm:pb-0">
+          <div className="flex flex-wrap items-center gap-1.5 pb-0.5 sm:pb-0">
             {[
               { id: 'all', label: 'All', count: counts.all, activeClass: 'bg-red-600 text-white border-red-600 shadow-xs' },
               { id: 'live', label: 'Live', count: counts.live, dot: true, activeClass: 'bg-emerald-600 text-white border-emerald-600 shadow-xs' },

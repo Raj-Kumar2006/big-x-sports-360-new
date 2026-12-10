@@ -4,7 +4,8 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useToast } from '../../contexts/ToastContext';
 import {
   DEFAULT_MASKED_ADMIN_EMAIL,
-  fetchMaskedAdminEmail,
+  OtpApiError,
+  fetchAdminLoginConfig,
   verifyAdminAccessCode,
   requestLoginOtp,
   verifyLoginOtp,
@@ -14,6 +15,8 @@ import {
 import {
   getLockoutStatus,
   recordFailedLoginAttempt,
+  syncServerLockout,
+  resetLoginAttempts,
   getLogoutReason,
   type LockoutStatus,
 } from '../../services/securityService';
@@ -30,6 +33,7 @@ import {
   Lock,
   Mail,
   RotateCcw,
+  ClipboardPaste,
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 
@@ -259,6 +263,26 @@ export default function AdminLoginPage() {
     }
   }, [loading, isAdmin, navigate]);
 
+  // Prevent search engines from indexing admin login page
+  useEffect(() => {
+    let meta = document.querySelector<HTMLMetaElement>('meta[name="robots"]');
+    const created = !meta;
+    if (!meta) {
+      meta = document.createElement('meta');
+      meta.name = 'robots';
+      document.head.appendChild(meta);
+    }
+    const prevContent = meta.content;
+    meta.content = 'noindex, nofollow, noarchive';
+    return () => {
+      if (created && meta?.parentNode) {
+        meta.parentNode.removeChild(meta);
+      } else if (meta) {
+        meta.content = prevContent || 'index, follow';
+      }
+    };
+  }, []);
+
   useEffect(() => {
     const storedReason = getLogoutReason();
     if (storedReason) {
@@ -271,8 +295,11 @@ export default function AdminLoginPage() {
   }, [location]);
 
   useEffect(() => {
-    fetchMaskedAdminEmail().then((masked) => {
-      if (masked) setMaskedAdminEmail(masked);
+    fetchAdminLoginConfig().then((cfg) => {
+      if (cfg.maskedEmail) setMaskedAdminEmail(cfg.maskedEmail);
+      if (cfg.lockout?.isLocked && cfg.lockout.remainingSeconds > 0) {
+        setLockout(syncServerLockout(cfg.lockout.remainingSeconds));
+      }
     });
   }, []);
 
@@ -309,7 +336,24 @@ export default function AdminLoginPage() {
     return `${m}:${s < 10 ? '0' : ''}${s}`;
   };
 
-  // Step 1: Server-side (or localhost dev fallback) Admin Code verification
+  const handleAuthFailure = (err: unknown, identifier: string, fallbackMsg: string) => {
+    if (err instanceof OtpApiError && (err.locked || err.statusCode === 429)) {
+      const status = syncServerLockout(err.retryAfterSeconds || 300);
+      setLockout(status);
+      triggerError('Too many failed attempts (5/5). Locked for 5 minutes.');
+      return;
+    }
+    const status = recordFailedLoginAttempt(identifier);
+    setLockout(status);
+    const msg = err instanceof Error ? err.message : fallbackMsg;
+    triggerError(
+      status.isLocked
+        ? 'Too many failed attempts (5/5). Locked for 5 minutes.'
+        : msg
+    );
+  };
+
+  // Step 1: Server-side 6-digit Security Code verification (5 fails -> 5 min Supabase lock)
   const handleVerifyAdminCode = async (submittedCode?: string) => {
     if (lockout.isLocked || submitting) return;
 
@@ -326,30 +370,25 @@ export default function AdminLoginPage() {
       const res = await verifyAdminAccessCode(cleanCode);
       setCodeToken(res.codeToken);
       if (res.maskedEmail) setMaskedAdminEmail(res.maskedEmail);
+      resetLoginAttempts();
+      setLockout(getLockoutStatus());
       setStep('credentials');
     } catch (err: unknown) {
-      const status = recordFailedLoginAttempt('admin_code');
-      setLockout(status);
       setCodeDigits([...EMPTY_SIX]);
-      const msg = err instanceof Error ? err.message : 'Incorrect access code.';
-      triggerError(
-        status.isLocked
-          ? 'Too many failed attempts. Access locked for 15 minutes.'
-          : msg
-      );
+      handleAuthFailure(err, 'admin_code', 'Incorrect admin security code.');
     } finally {
       setSubmitting(false);
     }
   };
 
-  // Step 2: Verify Password & Trigger Login OTP
+  // Step 2: Verify Password against Fixed Masked Gmail & Send Email OTP
   const handleSendLoginOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     if (lockout.isLocked || submitting) return;
 
     if (!codeToken) {
       setStep('code');
-      triggerError('Please verify your access code first.');
+      triggerError('Please enter your 6-digit security passcode first.');
       return;
     }
     if (!password.trim()) {
@@ -370,6 +409,8 @@ export default function AdminLoginPage() {
       setDevTestOtp(res.devTestOtp ?? null);
       setOtpDigits([...EMPTY_SIX]);
       setResendCooldown(30);
+      resetLoginAttempts();
+      setLockout(getLockoutStatus());
       setStep('login-otp');
       toast.success(
         res.isDevTestMode ? 'Test OTP Generated' : 'OTP Sent',
@@ -378,25 +419,19 @@ export default function AdminLoginPage() {
           : `Login code sent to ${maskedAdminEmail}`
       );
     } catch (err: unknown) {
-      const status = recordFailedLoginAttempt('admin_login');
-      setLockout(status);
-      const msg = err instanceof Error ? err.message : 'Unable to verify credentials.';
+      const msg = err instanceof Error ? err.message : '';
       if (msg.toLowerCase().includes('admin code')) {
         setCodeToken(null);
         setCodeDigits([...EMPTY_SIX]);
         setStep('code');
       }
-      triggerError(
-        status.isLocked
-          ? 'Too many failed attempts. Access locked for 15 minutes.'
-          : msg
-      );
+      handleAuthFailure(err, 'admin_password', 'Incorrect password.');
     } finally {
       setSubmitting(false);
     }
   };
 
-  // Step 3: Verify Login OTP & Open Admin Dashboard
+  // Step 3: Verify 6-digit Email OTP & Open Admin Dashboard (5 fails -> 5 min Supabase lock)
   const handleVerifyLoginOtp = async (otpCode?: string) => {
     if (lockout.isLocked || submitting) return;
 
@@ -421,27 +456,31 @@ export default function AdminLoginPage() {
         challengeToken,
       });
 
-      const resolvedEmail = verifyRes.email || 'admin@bigxsports360.com';
+      const resolvedEmail = verifyRes.email;
+      if (!resolvedEmail) {
+        triggerError('Unable to resolve verified admin account.');
+        return;
+      }
       const { error: signInError } = await signIn(resolvedEmail, password);
       if (signInError) {
         triggerError(signInError.message);
         return;
       }
 
+      resetLoginAttempts();
       setDevTestOtp(null);
       toast.success('Signed In', 'Welcome back to BIG X SPORTS 360.');
       navigate('/admin', { replace: true });
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Incorrect OTP code.';
       setOtpDigits([...EMPTY_SIX]);
-      triggerError(msg);
+      handleAuthFailure(err, 'admin_otp', 'Incorrect OTP code.');
     } finally {
       setSubmitting(false);
     }
   };
 
   const handleResendLoginOtp = async () => {
-    if (resendCooldown > 0 || submitting || !codeToken) return;
+    if (resendCooldown > 0 || submitting || !codeToken || lockout.isLocked) return;
     setError(null);
     setSubmitting(true);
     try {
@@ -461,7 +500,7 @@ export default function AdminLoginPage() {
           : `Sent a fresh code to ${maskedAdminEmail}`
       );
     } catch (err: unknown) {
-      triggerError(err instanceof Error ? err.message : 'Could not resend OTP.');
+      handleAuthFailure(err, 'admin_password', 'Could not resend OTP.');
     } finally {
       setSubmitting(false);
     }
@@ -474,7 +513,7 @@ export default function AdminLoginPage() {
 
     if (!codeToken) {
       setStep('code');
-      triggerError('Please verify your access code first.');
+      triggerError('Please enter your 6-digit security passcode first.');
       return;
     }
 
@@ -497,7 +536,7 @@ export default function AdminLoginPage() {
           : `Code sent to ${maskedAdminEmail}`
       );
     } catch (err: unknown) {
-      triggerError(err instanceof Error ? err.message : 'Failed to send reset OTP.');
+      handleAuthFailure(err, 'admin_reset', 'Failed to send reset OTP.');
     } finally {
       setSubmitting(false);
     }
@@ -506,7 +545,7 @@ export default function AdminLoginPage() {
   // Reset Password: Verify OTP & Update Password
   const handleConfirmResetPassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (submitting) return;
+    if (submitting || lockout.isLocked) return;
 
     const code = otpDigits.join('').replace(/\D/g, '');
     if (code.length !== 6) {
@@ -538,6 +577,8 @@ export default function AdminLoginPage() {
         newPassword,
       });
 
+      resetLoginAttempts();
+      setLockout(getLockoutStatus());
       setPassword('');
       setNewPassword('');
       setConfirmPassword('');
@@ -547,7 +588,8 @@ export default function AdminLoginPage() {
       setStep('credentials');
       toast.success('Password Updated', 'Sign in now with your new password.');
     } catch (err: unknown) {
-      triggerError(err instanceof Error ? err.message : 'Unable to reset password.');
+      setOtpDigits([...EMPTY_SIX]);
+      handleAuthFailure(err, 'admin_reset_otp', 'Unable to reset password.');
     } finally {
       setSubmitting(false);
     }
@@ -568,7 +610,7 @@ export default function AdminLoginPage() {
 
   const stageLabel =
     step === 'code'
-      ? 'Step 01 · Access Passcode'
+      ? 'Step 01 · Security Code'
       : step === 'credentials'
       ? 'Step 02 · Password'
       : step === 'login-otp'
@@ -835,7 +877,7 @@ export default function AdminLoginPage() {
               {/* Animated Step Content */}
               <div key={step} className="animate-step-in">
                 {/* ================================================= */}
-                {/* STEP 1: SEQUENTIAL PASSCODE                       */}
+                {/* STEP 1: 6-DIGIT SECURITY PASSCODE                 */}
                 {/* ================================================= */}
                 {step === 'code' && (
                   <div>
@@ -900,7 +942,7 @@ export default function AdminLoginPage() {
                       <button
                         type="submit"
                         disabled={codeDigits.some((d) => !d) || lockout.isLocked || submitting}
-                          className="group w-full py-3 rounded-xl bg-gradient-to-b from-[#f43f5e] to-[#e11d48] hover:from-[#fb7185] hover:to-[#e11d48] active:scale-[0.99] disabled:from-[#e11d48]/35 disabled:to-[#be123c]/35 disabled:text-white/70 disabled:cursor-not-allowed text-white text-sm font-semibold transition-all flex items-center justify-center gap-2 cursor-pointer shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_10px_28px_-6px_rgba(225,29,72,0.48)] disabled:shadow-none"
+                        className="group w-full py-3 rounded-xl bg-gradient-to-b from-[#f43f5e] to-[#e11d48] hover:from-[#fb7185] hover:to-[#e11d48] active:scale-[0.99] disabled:from-[#e11d48]/35 disabled:to-[#be123c]/35 disabled:text-white/70 disabled:cursor-not-allowed text-white text-sm font-semibold transition-all flex items-center justify-center gap-2 cursor-pointer shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_10px_28px_-6px_rgba(225,29,72,0.48)] disabled:shadow-none"
                       >
                         {submitting ? (
                           <>
@@ -918,7 +960,7 @@ export default function AdminLoginPage() {
                 )}
 
                 {/* ================================================= */}
-                {/* STEP 2: MASKED FIXED ACCOUNT + PASSWORD           */}
+                {/* STEP 2: MASKED FIXED GMAIL + PASSWORD             */}
                 {/* ================================================= */}
                 {step === 'credentials' && (
                   <div>
@@ -931,17 +973,18 @@ export default function AdminLoginPage() {
 
                     <form onSubmit={handleSendLoginOtp} className="mt-6 space-y-4">
                       <div>
-                        <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                          Admin account
+                        <label htmlFor="admin-email" className="block text-xs font-semibold text-slate-300 mb-1.5">
+                          Super admin account
                         </label>
                         <div className="relative">
                           <Mail className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                           <input
+                            id="admin-email"
                             type="text"
                             value={maskedAdminEmail}
                             readOnly
                             tabIndex={-1}
-                            className="w-full h-11 pl-10 pr-10 rounded-xl border border-white/[0.08] bg-white/[0.04] text-sm font-medium text-slate-300 outline-none cursor-default"
+                            className="w-full h-11 pl-10 pr-10 rounded-xl border border-white/[0.08] bg-white/[0.04] text-sm font-medium text-slate-200 outline-none cursor-default select-none"
                           />
                           <Lock className="w-3.5 h-3.5 text-slate-500 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                         </div>
@@ -994,7 +1037,7 @@ export default function AdminLoginPage() {
                         <button
                           type="submit"
                           disabled={submitting || lockout.isLocked || !password}
-                            className="group w-full py-3 rounded-xl bg-gradient-to-b from-[#f43f5e] to-[#e11d48] hover:from-[#fb7185] hover:to-[#e11d48] active:scale-[0.99] disabled:from-[#e11d48]/35 disabled:to-[#be123c]/35 disabled:text-white/70 disabled:cursor-not-allowed text-white text-sm font-semibold transition-all flex items-center justify-center gap-2 cursor-pointer shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_10px_28px_-6px_rgba(225,29,72,0.48)] disabled:shadow-none"
+                          className="group w-full py-3 rounded-xl bg-gradient-to-b from-[#f43f5e] to-[#e11d48] hover:from-[#fb7185] hover:to-[#e11d48] active:scale-[0.99] disabled:from-[#e11d48]/35 disabled:to-[#be123c]/35 disabled:text-white/70 disabled:cursor-not-allowed text-white text-sm font-semibold transition-all flex items-center justify-center gap-2 cursor-pointer shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_10px_28px_-6px_rgba(225,29,72,0.48)] disabled:shadow-none"
                         >
                           {submitting ? (
                             <>
@@ -1066,18 +1109,46 @@ export default function AdminLoginPage() {
                       <div>
                         <div className="flex items-center justify-between mb-2">
                           <span className="text-xs font-semibold text-slate-300">6-digit login OTP</span>
-                          {otpDigits.some(Boolean) && (
+                          <div className="flex items-center gap-3">
                             <button
                               type="button"
-                              onClick={() => {
-                                setOtpDigits([...EMPTY_SIX]);
-                                setError(null);
+                              onClick={async () => {
+                                try {
+                                  const text = (await navigator.clipboard.readText()).replace(/\D/g, '').slice(0, 6);
+                                  if (text.length === 6) {
+                                    setOtpDigits(text.split(''));
+                                    setError(null);
+                                    handleVerifyLoginOtp(text);
+                                  } else if (text.length > 0) {
+                                    const next = [...EMPTY_SIX];
+                                    text.split('').forEach((c, i) => { next[i] = c; });
+                                    setOtpDigits(next);
+                                    setError(null);
+                                  } else {
+                                    triggerError('No 6-digit OTP found in clipboard.');
+                                  }
+                                } catch {
+                                  triggerError('Clipboard access blocked. Paste directly into the first box.');
+                                }
                               }}
-                              className="inline-flex items-center gap-1 text-xs font-medium text-slate-400 hover:text-white cursor-pointer"
+                              disabled={submitting || lockout.isLocked}
+                              className="inline-flex items-center gap-1 text-xs font-medium text-rose-400 hover:text-rose-300 disabled:opacity-50 cursor-pointer"
                             >
-                              <RotateCcw className="w-3 h-3" /> Clear
+                              <ClipboardPaste className="w-3 h-3" /> Paste
                             </button>
-                          )}
+                            {otpDigits.some(Boolean) && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setOtpDigits([...EMPTY_SIX]);
+                                  setError(null);
+                                }}
+                                className="inline-flex items-center gap-1 text-xs font-medium text-slate-400 hover:text-white cursor-pointer"
+                              >
+                                <RotateCcw className="w-3 h-3" /> Clear
+                              </button>
+                            )}
+                          </div>
                         </div>
 
                         <SequentialCodeInput
@@ -1149,21 +1220,23 @@ export default function AdminLoginPage() {
                       Reset password
                     </h2>
                     <p className="mt-1.5 text-xs text-slate-400 leading-relaxed">
-                      We will send a 6-digit recovery OTP to your registered admin account.
+                      We will send a 6-digit recovery OTP to your masked super admin account.
                     </p>
 
                     <form onSubmit={handleSendResetOtp} className="mt-6 space-y-5">
                       <div>
-                        <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                          Admin account
+                        <label htmlFor="reset-admin-email" className="block text-xs font-semibold text-slate-300 mb-1.5">
+                          Super admin account
                         </label>
                         <div className="relative">
                           <Mail className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                           <input
+                            id="reset-admin-email"
                             type="text"
                             value={maskedAdminEmail}
                             readOnly
-                            className="w-full h-11 pl-10 pr-10 rounded-xl border border-white/[0.08] bg-white/[0.04] text-sm font-medium text-slate-300 outline-none cursor-default"
+                            tabIndex={-1}
+                            className="w-full h-11 pl-10 pr-10 rounded-xl border border-white/[0.08] bg-white/[0.04] text-sm font-medium text-slate-200 outline-none cursor-default select-none"
                           />
                           <Lock className="w-3.5 h-3.5 text-slate-500 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                         </div>

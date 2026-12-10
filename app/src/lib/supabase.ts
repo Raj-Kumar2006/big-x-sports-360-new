@@ -1,4 +1,4 @@
-// Supabase client configuration with mobile-resilient fetch timeout
+// Supabase client configuration with mobile-resilient fetch timeout and non-persistent sessionStorage auth
 import { createClient } from '@supabase/supabase-js';
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
@@ -8,7 +8,7 @@ if (!supabaseUrl || !supabaseAnonKey) {
   throw new Error('Missing Supabase environment variables');
 }
 
-const SUPABASE_TIMEOUT_MS = 8000;
+const SUPABASE_TIMEOUT_MS = 8500;
 
 const timedFetch: typeof fetch = async (input, init) => {
   const controller = new AbortController();
@@ -39,6 +39,13 @@ const timedFetch: typeof fetch = async (input, init) => {
 };
 
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
+  auth: {
+    // Non-persistent tab session: admin JWT never lingers across browser restarts in localStorage
+    storage: typeof window !== 'undefined' ? window.sessionStorage : undefined,
+    persistSession: true,
+    autoRefreshToken: true,
+    detectSessionInUrl: false,
+  },
   global: {
     fetch: timedFetch,
   },

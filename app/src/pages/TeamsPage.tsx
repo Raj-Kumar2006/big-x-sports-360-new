@@ -133,7 +133,7 @@ export default function TeamsPage() {
           }
           bottomSlot={
             selectedTid ? (
-              <div className="flex items-center gap-2 overflow-x-auto scrollbar-hide">
+              <div className="flex flex-wrap items-center gap-2">
                 {[
                   { id: 'matches', label: `Matches (${teamMatches.length})`, icon: Calendar },
                   { id: 'players', label: `Squad Roster (${teamPlayers.length})`, icon: Users },

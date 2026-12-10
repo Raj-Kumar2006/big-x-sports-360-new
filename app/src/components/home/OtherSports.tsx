@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight, Flame, Compass } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { cn } from '../../lib/utils';
 import { getActiveOtherSports, getStorageUrl } from '../../services/contentService';
+import { sanitizeHref } from '../../lib/validation';
 import type { OtherSport } from '../../types';
 
 export default function OtherSports() {
@@ -165,7 +166,10 @@ export default function OtherSports() {
               {filteredSports.map((sport) => {
                 const imgUrl = sport.image ? getStorageUrl('tournaments', sport.image) : '';
                 const showImage = Boolean(imgUrl) && !brokenImageIds[sport.id];
-                const targetHref = sport.redirect_url || `/sports/${sport.slug || ''}`;
+                const targetHref = sanitizeHref(
+                  sport.redirect_url || `/sports/${sport.slug || ''}`,
+                  '/sports/cricket'
+                );
                 const isExternal = /^https?:\/\//i.test(targetHref);
                 const itemClassName =
                   'flex-shrink-0 snap-start w-[96px] sm:w-[116px] md:w-[126px] flex flex-col items-center text-center group';

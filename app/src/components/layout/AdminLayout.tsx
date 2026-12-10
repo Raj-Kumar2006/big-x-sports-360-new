@@ -74,6 +74,26 @@ export default function AdminLayout() {
     setSidebarOpen(false);
   }, [location.pathname]);
 
+  // Prevent search engines from indexing admin pages
+  useEffect(() => {
+    let meta = document.querySelector<HTMLMetaElement>('meta[name="robots"]');
+    const created = !meta;
+    if (!meta) {
+      meta = document.createElement('meta');
+      meta.name = 'robots';
+      document.head.appendChild(meta);
+    }
+    const prevContent = meta.content;
+    meta.content = 'noindex, nofollow, noarchive';
+    return () => {
+      if (created && meta?.parentNode) {
+        meta.parentNode.removeChild(meta);
+      } else if (meta) {
+        meta.content = prevContent || 'index, follow';
+      }
+    };
+  }, []);
+
   useEffect(() => {
     prefetchAdminContent();
   }, []);

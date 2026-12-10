@@ -107,7 +107,7 @@ export default function RankingsPage() {
             </div>
           }
           bottomSlot={
-            <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide">
+            <div className="flex flex-wrap items-center gap-1.5">
               {[
                 { id: 'teams', label: 'Teams' },
                 { id: 'batsmen', label: 'Batsmen' },

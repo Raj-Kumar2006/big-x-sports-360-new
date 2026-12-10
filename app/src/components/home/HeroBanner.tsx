@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { getActiveBanners, getStorageUrl } from '../../services/contentService';
+import { sanitizeHref } from '../../lib/validation';
 import type { Banner } from '../../types';
 
 const BANNERS_CACHE_KEY = 'bigx_banners_cache_v1';
@@ -110,7 +111,8 @@ export default function HeroBanner() {
     return null;
   }
 
-  const targetLink = activeBanner?.target_url || '';
+  const rawTargetLink = activeBanner?.target_url || '';
+  const targetLink = rawTargetLink ? sanitizeHref(rawTargetLink, '') : '';
 
   const BannerWrapper = targetLink ? 'a' : 'div';
   const wrapperProps = targetLink

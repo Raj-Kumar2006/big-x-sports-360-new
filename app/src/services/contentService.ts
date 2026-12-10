@@ -1,5 +1,6 @@
 // Supabase content services for Big X Sports 360 with strict DB synchronization & Activity Tracking
 import { supabase } from '../lib/supabase';
+import { isValidEmail, sanitizeHref, sanitizeText, validateImageUpload } from '../lib/validation';
 import type { Banner, Tournament, Blog, Video, SocialLink, WebsiteSetting, ActivityItem, OtherSport } from '../types';
 
 export const DEFAULT_SOCIAL_LINKS: SocialLink[] = [
@@ -13,7 +14,6 @@ export const DEFAULT_SETTINGS: Record<string, string> = {
   footer_description: 'Your one-stop destination for live cricket scores, breaking sports news, match updates, analysis and more.',
   copyright_text: '© 2026 BIG X SPORTS 360. All rights reserved.',
   footer_links: '',
-  admin_security_pin: '',
 };
 
 // ============================================================
@@ -450,7 +450,7 @@ export async function createBanner(banner: Partial<Banner>): Promise<Banner> {
   const payload = {
     title: encodedTitle,
     image_path: banner.image_path || '',
-    target_url: banner.target_url || null,
+    target_url: banner.target_url ? sanitizeHref(banner.target_url, '') || null : null,
     display_order: banner.display_order ?? 1,
     is_active: banner.is_active ?? true,
   };
@@ -631,7 +631,7 @@ export async function createTournament(tournament: Partial<Tournament>): Promise
   const payload = {
     title: formattedTitle,
     image_path: tournament.image_path || '',
-    redirect_url: tournament.redirect_url || '#',
+    redirect_url: sanitizeHref(tournament.redirect_url, '#'),
     display_order: tournament.display_order ?? 1,
     is_active: tournament.is_active ?? true,
   };
@@ -678,7 +678,7 @@ export async function updateTournament(id: string, updates: Partial<Tournament>)
     updatePayload.title = formatTournamentTitle(updates.title, updates.category);
   }
   if (updates.image_path !== undefined) updatePayload.image_path = updates.image_path;
-  if (updates.redirect_url !== undefined) updatePayload.redirect_url = updates.redirect_url;
+  if (updates.redirect_url !== undefined) updatePayload.redirect_url = sanitizeHref(updates.redirect_url, '#');
   if (updates.display_order !== undefined) updatePayload.display_order = updates.display_order;
   if (updates.is_active !== undefined) updatePayload.is_active = updates.is_active;
 
@@ -790,7 +790,7 @@ export async function createBlog(blog: Partial<Blog>): Promise<Blog> {
     description: blog.description || null,
     thumbnail_url: blog.thumbnail_url || null,
     category: blog.category || null,
-    original_url: blog.original_url || '',
+    original_url: sanitizeHref(blog.original_url, '#'),
     published: blog.published ?? true,
     published_at: blog.published ? new Date().toISOString() : null,
   };
@@ -1071,7 +1071,7 @@ export async function updateSocialLink(id: string, updates: Partial<SocialLink>)
     entity_id: data.id,
     details: `Updated URL to ${data.url}`,
     status: data.is_active ? 'Live' : 'Inactive',
-    link: '/admin/social',
+    link: '/admin/social-links',
   });
 
   notifyContentChanged();
@@ -1088,12 +1088,17 @@ export async function getWebsiteSettings(): Promise<Record<string, string>> {
       const { data, error } = await supabase
         .from('website_settings')
         .select('id, setting_key, setting_value, updated_at')
-        .not('setting_key', 'in', `("${OTHER_SPORTS_SETTING_KEY}","${ADMIN_ACTIVITY_LOGS_SETTING_KEY}")`);
+        .not(
+          'setting_key',
+          'in',
+          `("${OTHER_SPORTS_SETTING_KEY}","${ADMIN_ACTIVITY_LOGS_SETTING_KEY}","admin_security_pin")`
+        );
 
       if (error) throw error;
       const settings: Record<string, string> = { ...DEFAULT_SETTINGS };
       if (Array.isArray(data)) {
         data.forEach((s: WebsiteSetting) => {
+          if (s.setting_key === 'admin_security_pin') return;
           settings[s.setting_key] = s.setting_value;
         });
       }
@@ -1105,9 +1110,12 @@ export async function getWebsiteSettings(): Promise<Record<string, string>> {
 }
 
 export async function updateWebsiteSetting(key: string, value: string): Promise<void> {
+  if (key === 'admin_security_pin') {
+    throw new Error('Use the secure admin-otp Edge Function to update the access PIN.');
+  }
   const { error } = await supabase.from('website_settings').upsert({
     setting_key: key,
-    setting_value: value,
+    setting_value: sanitizeText(value, 5000),
     updated_at: new Date().toISOString(),
   }, { onConflict: 'setting_key' });
 
@@ -1133,6 +1141,9 @@ export async function updateWebsiteSetting(key: string, value: string): Promise<
 // ============================================================
 export async function subscribeNewsletter(email: string): Promise<void> {
   const cleanEmail = email.toLowerCase().trim();
+  if (!isValidEmail(cleanEmail)) {
+    throw new Error('Please enter a valid email address.');
+  }
   const { error } = await supabase.from('newsletter_subscribers').upsert({
     email: cleanEmail,
     subscribed_at: new Date().toISOString(),
@@ -1140,8 +1151,7 @@ export async function subscribeNewsletter(email: string): Promise<void> {
   }, { onConflict: 'email' });
 
   if (error) {
-    console.error('subscribeNewsletter DB error:', error);
-    throw error;
+    throw new Error('Unable to subscribe right now. Please try again later.');
   }
 }
 
@@ -1162,33 +1172,28 @@ export function getStorageUrl(bucket: string, path: string): string {
 }
 
 export async function uploadImage(bucket: string, file: File, folder: string = ''): Promise<string> {
-  const fileExt = file.name.split('.').pop();
-  const cleanExt = (fileExt || 'jpg').toLowerCase();
-  const fileName = `${folder ? folder + '/' : ''}${Date.now()}-${Math.random().toString(36).substring(2, 8)}.${cleanExt}`;
-
-  try {
-    const { data, error } = await supabase.storage.from(bucket).upload(fileName, file, {
-      cacheControl: '3600',
-      upsert: true,
-    });
-    if (!error && (data?.path || fileName)) {
-      const { data: pubData } = supabase.storage.from(bucket).getPublicUrl(data?.path || fileName);
-      if (pubData?.publicUrl) return pubData.publicUrl;
-      return data?.path || fileName;
-    }
-    if (error) {
-      console.warn('Supabase storage upload returned error:', error.message);
-    }
-  } catch (err) {
-    console.warn('Storage upload exception, using data URL fallback:', err);
+  const check = validateImageUpload(file);
+  if (!check.valid) {
+    throw new Error(check.error);
   }
 
-  // Fallback to data URL so user is never blocked even if the storage bucket hasn't been created yet
-  return new Promise((resolve) => {
-    const reader = new FileReader();
-    reader.onloadend = () => resolve(reader.result as string);
-    reader.readAsDataURL(file);
+  const fileExt = file.name.split('.').pop();
+  const cleanExt = (fileExt || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const safeFolder = folder.replace(/[^a-zA-Z0-9/_-]/g, '');
+  const fileName = `${safeFolder ? safeFolder + '/' : ''}${Date.now()}-${Math.random().toString(36).substring(2, 8)}.${cleanExt}`;
+
+  const { data, error } = await supabase.storage.from(bucket).upload(fileName, file, {
+    cacheControl: '3600',
+    upsert: false,
+    contentType: file.type,
   });
+
+  if (error) {
+    throw new Error(error.message || 'Image upload failed. Verify admin session and storage bucket permissions.');
+  }
+
+  const { data: pubData } = supabase.storage.from(bucket).getPublicUrl(data?.path || fileName);
+  return pubData?.publicUrl || data?.path || fileName;
 }
 
 export async function deleteImage(bucket: string, path: string): Promise<void> {

@@ -4,14 +4,43 @@
 
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 
-const corsHeaders: Record<string, string> = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-idempotency-key',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-};
+function normalizeOrigin(val: string): string {
+  return val.trim().replace(/\/+$/, '');
+}
+
+function isTrustedPlatformOrigin(origin: string): boolean {
+  return (
+    /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin) ||
+    /^https:\/\/([a-z0-9-]+\.)?bigxsports360\.com$/i.test(origin) ||
+    /^https:\/\/big-x-sports-360[a-z0-9-]*\.onrender\.com$/i.test(origin) ||
+    /^https:\/\/[a-z0-9-]+\.hostingersite\.com$/i.test(origin)
+  );
+}
+
+function resolveCorsOrigin(req: Request): string {
+  const allowedRaw = (Deno.env.get('ALLOWED_ORIGINS') || '').trim();
+  const origin = normalizeOrigin(req.headers.get('origin') || '');
+  if (!allowedRaw) return origin || '*';
+  const allowed = allowedRaw.split(',').map(normalizeOrigin).filter(Boolean);
+  if (allowed.includes('*')) return origin || '*';
+  if (origin && (allowed.includes(origin) || isTrustedPlatformOrigin(origin))) {
+    return origin;
+  }
+  return allowed[0] || '*';
+}
+
+function makeCorsHeaders(req: Request): Record<string, string> {
+  return {
+    'Access-Control-Allow-Origin': resolveCorsOrigin(req),
+    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-idempotency-key',
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Vary': 'Origin',
+  };
+}
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MAX_BATCH_SIZE = 100;
+const MAX_TOTAL_RECIPIENTS = 500;
 
 interface SendEmailRequest {
   to: string | string[];
@@ -25,11 +54,22 @@ interface SendEmailRequest {
   mode?: 'single' | 'batch';
 }
 
-function jsonResponse(body: unknown, status = 200): Response {
+function jsonResponse(req: Request, body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    headers: { ...makeCorsHeaders(req), 'Content-Type': 'application/json' },
   });
+}
+
+function sanitizeFromAddress(raw?: string | null): string {
+  const cleaned = (raw ?? '')
+    .trim()
+    .replace(/^["']+|["']+$/g, '')
+    .replace(/\s+/g, ' ');
+  const isValid =
+    /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(cleaned) ||
+    /^[^<>]+<[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+>$/.test(cleaned);
+  return isValid ? cleaned : 'BIGX SPORTS 360 <updates@mail.bigxsports360.com>';
 }
 
 function normalizeRecipients(to: string | string[] | undefined): string[] {
@@ -108,14 +148,14 @@ async function verifyAdminCaller(req: Request): Promise<{ ok: true; email: strin
     };
   }
 
-  // Enforce admin_profiles RBAC when profile exists
+  // Enforce admin_profiles RBAC fail-closed: user MUST have an explicit admin/superadmin profile
   const { data: profile, error: profileError } = await supabase
     .from('admin_profiles')
     .select('role')
     .eq('user_id', user.id)
     .maybeSingle();
 
-  if (!profileError && profile && profile.role !== 'admin' && profile.role !== 'superadmin') {
+  if (profileError || !profile || (profile.role !== 'admin' && profile.role !== 'superadmin')) {
     return { ok: false, status: 403, message: 'Forbidden: Administrator role required.' };
   }
 
@@ -124,16 +164,17 @@ async function verifyAdminCaller(req: Request): Promise<{ ok: true; email: strin
 
 Deno.serve(async (req: Request): Promise<Response> => {
   if (req.method === 'OPTIONS') {
-    return new Response('ok', { headers: corsHeaders });
+    return new Response('ok', { headers: makeCorsHeaders(req) });
   }
 
   if (req.method !== 'POST') {
-    return jsonResponse({ error: 'Method not allowed' }, 405);
+    return jsonResponse(req, { error: 'Method not allowed' }, 405);
   }
 
   const resendApiKey = Deno.env.get('RESEND_API_KEY');
   if (!resendApiKey) {
     return jsonResponse(
+      req,
       { error: 'RESEND_API_KEY secret is not configured on the Edge Function.' },
       500
     );
@@ -141,30 +182,44 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
   const authCheck = await verifyAdminCaller(req);
   if (!authCheck.ok) {
-    return jsonResponse({ error: authCheck.message }, authCheck.status);
+    return jsonResponse(req, { error: authCheck.message }, authCheck.status);
   }
 
   let body: SendEmailRequest;
   try {
-    body = await req.json();
+    const rawText = await req.text();
+    if (rawText.length > 65_536) {
+      return jsonResponse(req, { error: 'Request payload exceeds size limit.' }, 413);
+    }
+    body = JSON.parse(rawText);
   } catch {
-    return jsonResponse({ error: 'Invalid JSON request body.' }, 400);
+    return jsonResponse(req, { error: 'Invalid JSON request body.' }, 400);
   }
 
   const recipients = normalizeRecipients(body.to);
   if (recipients.length === 0) {
-    return jsonResponse({ error: 'Provide at least one valid recipient email address.' }, 400);
+    return jsonResponse(req, { error: 'Provide at least one valid recipient email address.' }, 400);
+  }
+  if (recipients.length > MAX_TOTAL_RECIPIENTS) {
+    return jsonResponse(req, { error: `Maximum ${MAX_TOTAL_RECIPIENTS} recipients allowed per dispatch.` }, 400);
+  }
+  if (body.subject && body.subject.trim().length > 200) {
+    return jsonResponse(req, { error: 'Subject must be 200 characters or fewer.' }, 400);
   }
 
-  const templateId = (body.templateId || 'admin-notification').trim();
-  const defaultFrom = Deno.env.get('RESEND_DEFAULT_FROM') ?? 'BIGX SPORTS 360 <updates@mail.bigxsports360.com>';
+  const templateId = (body.templateId || 'admin-notification').trim().slice(0, 64);
+  const defaultFrom = sanitizeFromAddress(Deno.env.get('RESEND_DEFAULT_FROM'));
   const fromAddress = body.useSandboxSender
     ? 'BIGX SPORTS 360 <onboarding@resend.dev>'
-    : (body.from?.trim() || defaultFrom);
+    : sanitizeFromAddress(body.from?.trim() || defaultFrom);
   const replyTo = body.replyTo?.trim() || Deno.env.get('RESEND_DEFAULT_REPLY_TO') || 'support@bigxsports360.com';
   const idempotencyKey = body.idempotencyKey?.trim() || req.headers.get('x-idempotency-key')?.trim();
 
-  const variables = body.variables ?? {};
+  const variables: Record<string, string | number> = {};
+  for (const [k, v] of Object.entries(body.variables ?? {})) {
+    const safeKey = String(k).slice(0, 64);
+    variables[safeKey] = typeof v === 'number' ? v : String(v ?? '').replace(/[<>]/g, '').slice(0, 2000);
+  }
   const headers: Record<string, string> = {
     'Authorization': `Bearer ${resendApiKey}`,
     'Content-Type': 'application/json',
@@ -199,12 +254,13 @@ Deno.serve(async (req: Request): Promise<Response> => {
       const result = await res.json();
       if (!res.ok) {
         return jsonResponse(
-          { error: result?.message || 'Resend API rejected request', details: result },
+          req,
+          { error: result?.message || 'Resend API rejected request' },
           res.status
         );
       }
 
-      return jsonResponse({
+      return jsonResponse(req, {
         ok: true,
         id: result.id,
         templateId,
@@ -248,7 +304,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
       const result = await res.json();
       if (!res.ok) {
         return jsonResponse(
-          { error: result?.message || 'Resend batch API failed', details: result, sentIds },
+          req,
+          { error: result?.message || 'Resend batch API failed', sentIds },
           res.status
         );
       }
@@ -260,7 +317,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
       }
     }
 
-    return jsonResponse({
+    return jsonResponse(req, {
       ok: true,
       ids: sentIds,
       templateId,
@@ -268,8 +325,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
       recipientCount: recipients.length,
       sentBy: authCheck.email,
     });
-  } catch (err) {
-    const message = err instanceof Error ? err.message : 'Unexpected email dispatch error';
-    return jsonResponse({ error: message }, 500);
+  } catch {
+    return jsonResponse(req, { error: 'Unexpected email dispatch error.' }, 500);
   }
 });

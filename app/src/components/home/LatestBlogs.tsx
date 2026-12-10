@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { Calendar, Newspaper, ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
 import { getPublishedBlogs } from '../../services/contentService';
+import { sanitizeHref } from '../../lib/validation';
 import { cn } from '../../lib/utils';
 import type { Blog } from '../../types';
 
@@ -232,7 +233,7 @@ export default function LatestBlogs() {
                       {/* Title */}
                       <h3 className="font-bold text-gray-900 text-xs leading-snug line-clamp-2 group-hover:text-red-600 transition-colors">
                         <a
-                          href={blog.original_url || '#'}
+                          href={sanitizeHref(blog.original_url, '#')}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="hover:underline focus:outline-none"
@@ -256,7 +257,7 @@ export default function LatestBlogs() {
                       </span>
 
                       <a
-                        href={blog.original_url || '#'}
+                        href={sanitizeHref(blog.original_url, '#')}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="text-red-600 hover:text-red-700 font-bold inline-flex items-center gap-1 group/btn"

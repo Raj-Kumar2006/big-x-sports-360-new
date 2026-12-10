@@ -45,22 +45,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signOutRef = useRef<(reason?: SessionTerminationReason) => Promise<void>>(async () => {});
 
-  // Role-Based Access Control (RBAC) validation
-  async function checkAdminRole(userId: string): Promise<boolean> {
+  // Role-Based Access Control (RBAC) validation (strict fail-closed)
+  async function checkAdminRole(userId: string): Promise<'admin' | 'superadmin' | null> {
     try {
       const { data, error } = await supabase
         .from('admin_profiles')
         .select('role')
         .eq('user_id', userId)
-        .single();
+        .maybeSingle();
 
-      if (!error && data) {
-        return data.role === 'admin' || data.role === 'superadmin';
+      if (!error && data && (data.role === 'admin' || data.role === 'superadmin')) {
+        return data.role;
       }
-      // If table row not found, verify if authenticated user
-      return true;
+      return null;
     } catch {
-      return true;
+      return null;
     }
   }
 
@@ -68,10 +67,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const signOut = useCallback(async (reason: SessionTerminationReason = 'manual') => {
     terminateSession(reason);
     try {
-      await supabase.auth.signOut();
-    } catch (err) {
-      console.warn('Supabase sign out error:', err);
+      await supabase.auth.signOut({ scope: 'local' });
+    } catch {
+      // Ignore network errors during sign-out cleanup
     }
+    try {
+      for (const store of [sessionStorage, localStorage]) {
+        Object.keys(store).forEach((k) => {
+          if (k.startsWith('sb-')) store.removeItem(k);
+        });
+      }
+    } catch {}
     setUser(null);
     setSession(null);
     setSessionMeta(null);
@@ -130,13 +136,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (onAdminRoute || storedSession) {
           const { data: { session: supaSession } } = await supabase.auth.getSession();
           if (supaSession?.user) {
-            const isRoleAdmin = await checkAdminRole(supaSession.user.id);
-            if (isRoleAdmin) {
+            const adminRole = await checkAdminRole(supaSession.user.id);
+            if (adminRole) {
               setSession(supaSession);
               setUser(supaSession.user);
               setIsAdmin(true);
-              if (!storedSession) {
-                const meta = createSession(supaSession.user.id, supaSession.user.email || '', 'admin');
+              if (!storedSession || storedSession.role !== adminRole) {
+                const meta = createSession(supaSession.user.id, supaSession.user.email || '', adminRole);
                 setSessionMeta(meta);
               }
             }
@@ -154,12 +160,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // Listen for Supabase auth state transitions
     const { data: { subscription } } = supabase.auth.onAuthStateChange(async (_event, supaSession) => {
       if (supaSession?.user) {
-        const isRoleAdmin = await checkAdminRole(supaSession.user.id);
-        if (isRoleAdmin) {
+        const adminRole = await checkAdminRole(supaSession.user.id);
+        if (adminRole) {
           setSession(supaSession);
           setUser(supaSession.user);
           setIsAdmin(true);
-          const meta = createSession(supaSession.user.id, supaSession.user.email || '', 'admin');
+          const meta = createSession(supaSession.user.id, supaSession.user.email || '', adminRole);
           setSessionMeta(meta);
         }
       } else {
@@ -227,14 +233,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       });
 
       if (!supaError && data?.user) {
-        const isRoleAdmin = await checkAdminRole(data.user.id);
-        if (!isRoleAdmin) {
+        const adminRole = await checkAdminRole(data.user.id);
+        if (!adminRole) {
           recordFailedLoginAttempt(cleanEmail);
           await supabase.auth.signOut();
           return { error: new Error('Access denied: You do not have administrator privileges.') };
         }
 
-        const meta = createSession(data.user.id, data.user.email || cleanEmail, 'admin');
+        const meta = createSession(data.user.id, data.user.email || cleanEmail, adminRole);
         setUser(data.user);
         setSession(data.session);
         setSessionMeta(meta);

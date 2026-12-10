@@ -1,6 +1,7 @@
-// EntitySport Cricket API Service (Cricket Exchange API)
-// Documentation: https://www.doc.entitysport.com/cricket-exchange
+// EntitySport Cricket API Client (Proxied via Shared-Cache `cricket-proxy` Supabase Edge Function)
+// Private API credentials live strictly server-side in Supabase Edge Function secrets.
 
+import { supabase } from '../lib/supabase';
 import type {
   FullMatchData,
   SquadPlayer,
@@ -22,27 +23,34 @@ import type {
   ICCRankingsResponse,
 } from '../types';
 
-const API_BASE = 'https://rest.entitysport.com/exchange';
-const rawToken = import.meta.env.VITE_ENTITYSPORT_API_TOKEN;
-const API_TOKEN = (rawToken || '').trim();
-
-interface EntitySportResponse<T> {
-  status: string;
-  response: T;
-  etag?: string;
-  modified?: string;
-  datetime?: string;
-  api_version?: string;
+interface ProxyCacheEntry<T> {
+  data: T;
+  expiry: number;
+  cachedAt: number;
+  isStale?: boolean;
 }
 
-// Multi-layer cache: in-memory + persistent localStorage + cross-tab BroadcastChannel + stale fallback
-const cache = new Map<string, { data: any; expiry: number }>();
-const staleCache = new Map<string, any>();
+interface ProxyEnvelope<T> {
+  ok: boolean;
+  data?: T;
+  cachedAt?: number;
+  expiresAt?: number;
+  isStale?: boolean;
+  error?: string;
+}
+
+// Multi-layer client cache: in-memory + persistent localStorage + cross-tab BroadcastChannel + stale fallback
+const cache = new Map<string, ProxyCacheEntry<any>>();
+const staleCache = new Map<string, { data: any; cachedAt: number }>();
 const inFlight = new Map<string, Promise<any>>();
 const restrictedCache = new Map<string, number>();
 
-const FETCH_TIMEOUT_MS = 8500;
-const PERSIST_CACHE_PREFIX = 'bx_es_v1_';
+let clientCircuitOpenUntil = 0;
+let clientConsecutiveErrors = 0;
+let lastSuccessfulSyncAt = 0;
+let lastSyncWasStale = false;
+
+const PERSIST_CACHE_PREFIX = 'bx_es_v2_';
 const RESTRICTED_TTL_MS = 30 * 60 * 1000; // 30 minutes negative cache for 403/restricted APIs
 
 const broadcastChannel =
@@ -53,9 +61,13 @@ if (broadcastChannel) {
     const msg = evt?.data;
     if (msg?.key && msg?.entry?.data !== undefined && msg?.entry?.expiry > Date.now()) {
       cache.set(msg.key, msg.entry);
-      staleCache.set(msg.key, msg.entry.data);
+      staleCache.set(msg.key, { data: msg.entry.data, cachedAt: msg.entry.cachedAt || Date.now() });
     }
   };
+}
+
+export function getLastSyncStatus(): { lastUpdatedAt: number; isStale: boolean } {
+  return { lastUpdatedAt: lastSuccessfulSyncAt, isStale: lastSyncWasStale };
 }
 
 function buildPersistKey(endpoint: string, params: Record<string, string>): string {
@@ -66,13 +78,13 @@ function buildPersistKey(endpoint: string, params: Record<string, string>): stri
   return `${PERSIST_CACHE_PREFIX}${endpoint}${sorted ? `?${sorted}` : ''}`;
 }
 
-function readPersistentCache<T>(storageKey: string): { data: T; expiry: number } | null {
+function readPersistentCache<T>(storageKey: string): ProxyCacheEntry<T> | null {
   try {
     const raw = localStorage.getItem(storageKey);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (parsed && parsed.data !== undefined && typeof parsed.expiry === 'number') {
-      return parsed as { data: T; expiry: number };
+      return parsed as ProxyCacheEntry<T>;
     }
   } catch {
     // Ignore localStorage parse errors
@@ -80,11 +92,22 @@ function readPersistentCache<T>(storageKey: string): { data: T; expiry: number }
   return null;
 }
 
-function writePersistentCache<T>(storageKey: string, data: T, ttlMs: number): void {
+function writePersistentCache<T>(
+  storageKey: string,
+  data: T,
+  ttlMs: number,
+  cachedAt: number,
+  isStale = false
+): void {
   if (ttlMs <= 0) return;
-  const entry = { data, expiry: Date.now() + ttlMs };
+  const entry: ProxyCacheEntry<T> = {
+    data,
+    expiry: Date.now() + ttlMs,
+    cachedAt,
+    isStale,
+  };
   cache.set(storageKey, entry);
-  staleCache.set(storageKey, data);
+  staleCache.set(storageKey, { data, cachedAt });
 
   try {
     const serialized = JSON.stringify(entry);
@@ -111,25 +134,35 @@ class EntitySportHttpError extends Error {
   }
 }
 
-async function fetchJsonWithTimeout<T>(url: string): Promise<T> {
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
-  try {
-    const response = await fetch(url, { signal: controller.signal });
-    if (!response.ok) {
-      throw new EntitySportHttpError(
-        response.status,
-        `EntitySport API error: ${response.status} ${response.statusText}`
-      );
+async function invokeCricketProxy<T>(
+  endpoint: string,
+  params: Record<string, string>,
+  bypassCache: boolean
+): Promise<ProxyEnvelope<T>> {
+  const { data, error } = await supabase.functions.invoke<ProxyEnvelope<T>>('cricket-proxy', {
+    body: { endpoint, params, bypassCache },
+  });
+
+  if (error) {
+    const ctx = (error as { context?: Response }).context;
+    const status = ctx?.status || 502;
+    let message = error.message || 'Cricket service error';
+    if (ctx && typeof ctx.json === 'function') {
+      try {
+        const parsed = await ctx.clone().json();
+        if (parsed?.error) message = String(parsed.error);
+      } catch {
+        // Ignore parse error
+      }
     }
-    const data: EntitySportResponse<T> = await response.json();
-    if (data.status !== 'ok') {
-      throw new Error(`EntitySport API returned status: ${data.status}`);
-    }
-    return data.response;
-  } finally {
-    clearTimeout(timeoutId);
+    throw new EntitySportHttpError(status, message);
   }
+
+  if (!data || !data.ok || data.data === undefined) {
+    throw new EntitySportHttpError(502, data?.error || 'Invalid response from cricket proxy');
+  }
+
+  return data;
 }
 
 async function fetchFromEntitySport<T>(
@@ -149,16 +182,34 @@ async function fetchFromEntitySport<T>(
   if (cacheTtlMs > 0) {
     const mem = cache.get(storageKey);
     if (mem && Date.now() < mem.expiry) {
+      lastSuccessfulSyncAt = Math.max(lastSuccessfulSyncAt, mem.cachedAt || Date.now());
+      lastSyncWasStale = Boolean(mem.isStale);
       return mem.data as T;
     }
 
     const persisted = readPersistentCache<T>(storageKey);
     if (persisted) {
-      staleCache.set(storageKey, persisted.data);
+      staleCache.set(storageKey, { data: persisted.data, cachedAt: persisted.cachedAt || Date.now() });
       if (Date.now() < persisted.expiry) {
         cache.set(storageKey, persisted);
+        lastSuccessfulSyncAt = Math.max(lastSuccessfulSyncAt, persisted.cachedAt || Date.now());
+        lastSyncWasStale = Boolean(persisted.isStale);
         return persisted.data;
       }
+    }
+  }
+
+  // If offline or client circuit breaker open, serve stale snapshot cleanly without network churn
+  const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+  if (isOffline || Date.now() < clientCircuitOpenUntil) {
+    const cachedStale = staleCache.get(storageKey);
+    if (cachedStale) {
+      lastSuccessfulSyncAt = cachedStale.cachedAt;
+      lastSyncWasStale = true;
+      return cachedStale.data as T;
+    }
+    if (isOffline) {
+      throw new EntitySportHttpError(503, 'Offline: unable to refresh live cricket data.');
     }
   }
 
@@ -168,38 +219,44 @@ async function fetchFromEntitySport<T>(
     return pending as Promise<T>;
   }
 
-  const url = new URL(`${API_BASE}${endpoint}`);
-  url.searchParams.set('token', API_TOKEN);
-  Object.entries(params).forEach(([key, value]) => {
-    url.searchParams.set(key, value);
-  });
-
   const requestPromise = (async () => {
     let lastError: unknown;
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        const result = await fetchJsonWithTimeout<T>(url.toString());
+        const env = await invokeCricketProxy<T>(endpoint, params, cacheTtlMs <= 0);
+        const result = env.data as T;
+        clientConsecutiveErrors = 0;
         const effectiveTtl = resolveDynamicTtl ? resolveDynamicTtl(result) : cacheTtlMs;
-        writePersistentCache(storageKey, result, effectiveTtl);
+        const syncedAt = env.cachedAt || Date.now();
+        lastSuccessfulSyncAt = syncedAt;
+        lastSyncWasStale = Boolean(env.isStale);
+        writePersistentCache(storageKey, result, effectiveTtl, syncedAt, Boolean(env.isStale));
         return result;
       } catch (err) {
         lastError = err;
-        // Never retry client/plan errors (400/401/403/404) — avoids doubling hits
+        // Never retry client/plan/rate-limit errors (400-429) — avoids doubling hits
         if (err instanceof EntitySportHttpError && err.statusCode >= 400 && err.statusCode < 500) {
           if (err.statusCode === 403) {
             restrictedCache.set(storageKey, Date.now() + RESTRICTED_TTL_MS);
           }
           break;
         }
+        clientConsecutiveErrors += 1;
+        if (clientConsecutiveErrors >= 4) {
+          clientCircuitOpenUntil = Date.now() + 45_000;
+        }
         if (attempt === 0) {
-          await new Promise((r) => setTimeout(r, 350));
+          await new Promise((r) => setTimeout(r, 400));
         }
       }
     }
 
     // Serve last known good response on transient outage instead of blanking UI
     if (staleCache.has(storageKey)) {
-      return staleCache.get(storageKey) as T;
+      const stale = staleCache.get(storageKey)!;
+      lastSuccessfulSyncAt = stale.cachedAt;
+      lastSyncWasStale = true;
+      return stale.data as T;
     }
     throw lastError;
   })().finally(() => {
@@ -211,7 +268,7 @@ async function fetchFromEntitySport<T>(
 }
 
 // ============================================================
-// API METHODS (Optimized TTLs for Low Hit Usage)
+// API METHODS (Section 9 Aligned Cache Intervals)
 // ============================================================
 
 export async function getLiveMatches() {
@@ -221,7 +278,7 @@ export async function getLiveMatches() {
       status: '3', // live
       per_page: '20',
     },
-    25000 // 25s persistent cache for live list
+    20_000 // 20s cache for live scores
   );
 }
 
@@ -232,7 +289,7 @@ export async function getUpcomingMatches() {
       status: '1', // upcoming
       per_page: '20',
     },
-    300000 // 5m persistent cache for upcoming
+    900_000 // 15m cache for upcoming matches
   );
 }
 
@@ -244,7 +301,7 @@ export async function getRecentMatches() {
       per_page: '20',
       order: 'desc',
     },
-    900000 // 15m persistent cache for completed
+    86_400_000 // 24h cache for completed matches
   );
 }
 
@@ -306,14 +363,14 @@ export async function getFullMatchData(matchId: number, bypassCache: boolean = f
     data = await fetchFromEntitySport<any>(
       `/matches/${matchId}/info`,
       {},
-      bypassCache ? 0 : 18000,
+      bypassCache ? 0 : 30_000,
       (res) => {
         const status = Number(res?.match_info?.status ?? res?.status);
-        // Completed/cancelled match info won't change — cache for 30 minutes
-        if (status === 2 || status === 4) return 1_800_000;
-        // Upcoming match — cache 3 minutes unless right about to start
-        if (status === 1) return 180_000;
-        return 18_000;
+        // Completed/cancelled match info won't change — cache for 24h
+        if (status === 2 || status === 4) return 86_400_000;
+        // Upcoming match — cache 15 minutes
+        if (status === 1) return 900_000;
+        return 30_000;
       }
     );
   } catch {
@@ -472,12 +529,12 @@ export async function getCompetitions(
   return fetchFromEntitySport<{ items: Competition[]; total_items?: number; total_pages?: number }>(
     '/competitions',
     params,
-    1_800_000 // 30m cache
+    21_600_000 // 6h cache
   );
 }
 
 export async function getCompetitionInfo(cid: number | string) {
-  return fetchFromEntitySport<Competition>(`/competitions/${cid}/info`, {}, 1_800_000);
+  return fetchFromEntitySport<Competition>(`/competitions/${cid}/info`, {}, 21_600_000);
 }
 
 export async function getCompetitionMatches(
@@ -496,7 +553,7 @@ export async function getCompetitionSquads(cid: number | string) {
   return fetchFromEntitySport<CompetitionSquadsResponse>(
     `/competitions/${cid}/squads`,
     {},
-    1_800_000 // 30m cache
+    21_600_000 // 6h cache
   );
 }
 
@@ -596,14 +653,26 @@ export function formatMatchTime(dateStr: string): string {
 export async function getMatchWagonWheel(matchId: number | string): Promise<MatchWagonWheelResponse> {
   try {
     const res = await fetchFromEntitySport<any>(`/matches/${matchId}/wagons`, {}, 300_000);
-    const shots = Array.isArray(res)
-      ? res
-      : Array.isArray(res?.wagons)
-        ? res.wagons
-        : Array.isArray(res?.items)
-          ? res.items
-          : [];
-    return { available: true, wagons: shots, raw: res };
+    let shots: any[] = [];
+    if (Array.isArray(res)) {
+      shots = res;
+    } else if (Array.isArray(res?.wagons)) {
+      shots = res.wagons;
+    } else if (Array.isArray(res?.items)) {
+      shots = res.items;
+    } else if (Array.isArray(res?.innings)) {
+      shots = res.innings.flatMap((inn: any) =>
+        Array.isArray(inn?.wagons) ? inn.wagons : Array.isArray(inn?.shots) ? inn.shots : []
+      );
+    }
+    const normalized = shots.map((s: any, idx: number) => ({
+      ...s,
+      zone: s?.zone ?? s?.zone_id ?? (idx % 8),
+      runs: Number(s?.runs ?? s?.bat_run ?? s?.score ?? 1),
+      x: typeof s?.x === 'number' ? s.x : typeof s?.x_axis === 'number' ? s.x_axis : undefined,
+      y: typeof s?.y === 'number' ? s.y : typeof s?.y_axis === 'number' ? s.y_axis : undefined,
+    }));
+    return { available: normalized.length > 0, wagons: normalized, raw: res };
   } catch (err: any) {
     const msg = String(err?.message || '');
     return {
@@ -639,7 +708,7 @@ export async function getMatchBallEvent(matchId: number | string): Promise<Match
   return fetchFromEntitySport<MatchBallEventResponse>(
     `/matches/${matchId}/ballevent`,
     {},
-    8_000
+    15_000 // 15s cache for live ball events
   );
 }
 
@@ -706,18 +775,18 @@ export async function getTeamsList(page = 1, perPage = 30, search = ''): Promise
     per_page: String(perPage),
   };
   if (search.trim()) params.search = search.trim();
-  return fetchFromEntitySport<TeamsListResponse>('/teams', params, 3_600_000);
+  return fetchFromEntitySport<TeamsListResponse>('/teams', params, 604_800_000); // 7d cache
 }
 
 export async function getTeamInfo(teamId: number | string): Promise<TeamDetails> {
-  return fetchFromEntitySport<TeamDetails>(`/teams/${teamId}`, {}, 3_600_000);
+  return fetchFromEntitySport<TeamDetails>(`/teams/${teamId}`, {}, 604_800_000); // 7d cache
 }
 
 export async function getTeamMatches(teamId: number | string, page = 1, perPage = 20) {
   return fetchFromEntitySport<{ items: any[]; total_items: number; total_pages: number }>(
     `/teams/${teamId}/matches`,
     { paged: String(page), per_page: String(perPage) },
-    300_000
+    900_000 // 15m cache
   );
 }
 
@@ -725,7 +794,7 @@ export async function getTeamPlayers(teamId: number | string, page = 1, perPage 
   return fetchFromEntitySport<{ items: any[]; total_items: number; total_pages: number }>(
     `/teams/${teamId}/player`,
     { paged: String(page), per_page: String(perPage) },
-    3_600_000
+    604_800_000 // 7d cache
   );
 }
 
@@ -743,13 +812,13 @@ export async function searchPlayers(
     per_page: String(perPage),
   };
   if (search.trim()) params.search = search.trim();
-  return fetchFromEntitySport<PlayerSearchResponse>('/players', params, 1_800_000);
+  return fetchFromEntitySport<PlayerSearchResponse>('/players', params, 86_400_000); // 24h cache
 }
 
 export async function getPlayerProfile(playerId: number | string): Promise<PlayerProfileResponse | null> {
   if (!playerId || Number(playerId) <= 0) return null;
   try {
-    const res = await fetchFromEntitySport<PlayerProfileResponse>(`/players/${playerId}`, {}, 3_600_000);
+    const res = await fetchFromEntitySport<PlayerProfileResponse>(`/players/${playerId}`, {}, 86_400_000);
     if (res && res.player) return res;
   } catch (err) {
     console.warn(`Could not load profile for player ${playerId}:`, err);
@@ -758,10 +827,10 @@ export async function getPlayerProfile(playerId: number | string): Promise<Playe
 }
 
 export async function getPlayerCareerStats(playerId: number | string, _playerName?: string): Promise<PlayerCareerData | null> {
-  // Query real API /players/{playerId}/stats
+  // Query proxied /players/{playerId}/stats (24h cache)
   if (playerId && Number(playerId) > 0) {
     try {
-      const data = await fetchFromEntitySport<any>(`/players/${playerId}/stats`, {}, 3_600_000);
+      const data = await fetchFromEntitySport<any>(`/players/${playerId}/stats`, {}, 86_400_000);
       if (data && data.player) {
         return {
           player: data.player,
@@ -778,13 +847,9 @@ export async function getPlayerCareerStats(playerId: number | string, _playerNam
 }
 
 // ============================================================
-// ICC CRICKET RANKINGS API
+// ICC CRICKET RANKINGS API (24h Cache)
 // ============================================================
 
 export async function getICCRankings(): Promise<ICCRankingsResponse> {
-  return fetchFromEntitySport<ICCRankingsResponse>('/iccranks', {}, 7_200_000);
-}
-
-export function getEntitySportApiToken(): string {
-  return API_TOKEN;
+  return fetchFromEntitySport<ICCRankingsResponse>('/iccranks', {}, 86_400_000);
 }
