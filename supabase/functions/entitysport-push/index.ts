@@ -4,13 +4,33 @@
 // - Constant-time secret check via header or query token
 // - Payload size limit (512 KB) and strict numeric match_id validation
 
-import { createClient } from 'jsr:@supabase/supabase-js@2';
+import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-entitysport-secret',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
+
+let sharedAdminClient: SupabaseClient | null = null;
+function getAdminClient(): SupabaseClient {
+  if (!sharedAdminClient) {
+    const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
+    const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+    sharedAdminClient = createClient(supabaseUrl, serviceKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+  }
+  return sharedAdminClient;
+}
+
+function runBackground(promise: Promise<unknown>): void {
+  const safe = promise.catch(() => {});
+  const runtime = (globalThis as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime;
+  if (runtime?.waitUntil) {
+    runtime.waitUntil(safe);
+  }
+}
 
 function constantTimeEqual(a: string, b: string): boolean {
   if (a.length !== b.length) return false;
@@ -73,12 +93,7 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
-    const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-    const supabase = createClient(supabaseUrl, serviceKey, {
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
-
+    const supabase = getAdminClient();
     const channel = supabase.channel(`entitysport_push_${matchId}`);
     await channel.send({
       type: 'broadcast',
@@ -86,6 +101,29 @@ Deno.serve(async (req: Request) => {
       payload,
     });
     await supabase.removeChannel(channel);
+
+    // If PUSH delivers a full match snapshot, warm shared L2 cache immediately without delaying ACK
+    if (payload?.match_info && (payload?.live || payload?.scorecard)) {
+      const ts = Date.now();
+      runBackground(
+        supabase
+          .from('cricket_api_cache')
+          .upsert(
+            {
+              cache_key: `/matches/${matchId}/info`,
+              endpoint: `/matches/${matchId}/info`,
+              payload,
+              etag: null,
+              expires_at: new Date(ts + 2000).toISOString(),
+              stale_until: new Date(ts + 900_000).toISOString(),
+              last_error: null,
+              updated_at: new Date(ts).toISOString(),
+            },
+            { onConflict: 'cache_key' }
+          )
+          .then(() => {})
+      );
+    }
 
     return new Response(JSON.stringify({ ok: true, match_id: matchId }), {
       status: 200,

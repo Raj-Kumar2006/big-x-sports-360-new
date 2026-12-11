@@ -37,11 +37,11 @@ interface L1Entry {
 }
 
 const DEFAULT_CONFIG: Record<CacheGroup, CacheConfigEntry> = {
-  live_scores: { ttlSeconds: 8, staleSeconds: 600, dailyQuotaLimit: 50000 },
-  live_commentary: { ttlSeconds: 10, staleSeconds: 600, dailyQuotaLimit: 50000 },
-  live_scorecard: { ttlSeconds: 8, staleSeconds: 900, dailyQuotaLimit: 50000 },
-  live_ball_event: { ttlSeconds: 6, staleSeconds: 300, dailyQuotaLimit: 50000 },
-  live_odds: { ttlSeconds: 8, staleSeconds: 300, dailyQuotaLimit: 50000 },
+  live_scores: { ttlSeconds: 1, staleSeconds: 600, dailyQuotaLimit: 50000 },
+  live_commentary: { ttlSeconds: 2, staleSeconds: 600, dailyQuotaLimit: 50000 },
+  live_scorecard: { ttlSeconds: 1, staleSeconds: 900, dailyQuotaLimit: 50000 },
+  live_ball_event: { ttlSeconds: 1, staleSeconds: 300, dailyQuotaLimit: 50000 },
+  live_odds: { ttlSeconds: 2, staleSeconds: 300, dailyQuotaLimit: 50000 },
   upcoming_matches: { ttlSeconds: 900, staleSeconds: 7200, dailyQuotaLimit: 50000 },
   completed_matches: { ttlSeconds: 86400, staleSeconds: 604800, dailyQuotaLimit: 50000 },
   playing_xi: { ttlSeconds: 300, staleSeconds: 3600, dailyQuotaLimit: 50000 },
@@ -53,22 +53,140 @@ const DEFAULT_CONFIG: Record<CacheGroup, CacheConfigEntry> = {
 
 const API_BASE = 'https://rest.entitysport.com/exchange';
 const API_V2_BASE = 'https://rest.entitysport.com/v2';
-const UPSTREAM_TIMEOUT_MS = 8500;
+const UPSTREAM_TIMEOUT_MS = 5000;
 const RATE_WINDOW_MS = 60_000;
-const RATE_MAX_REQ = 180;
+const RATE_MAX_REQ = 360;
 const NEGATIVE_403_TTL_MS = 30 * 60 * 1000;
 
-const l1Cache = new Map<string, L1Entry>();
+const l1Cache = new Map<string, L1Entry & { fingerprint?: string }>();
 const inFlight = new Map<string, Promise<{ payload: unknown; etag?: string | null; cachedAt: number; expiresAt: number; staleUntil: number; source: 'upstream' | 'cache' | 'stale' }>>();
 const restrictedUntilMap = new Map<string, number>();
 const ipBuckets = new Map<string, { count: number; resetAt: number }>();
 
 let cachedConfigMap: Record<CacheGroup, CacheConfigEntry> = { ...DEFAULT_CONFIG };
 let configExpiresAt = 0;
+let configLoadedOnce = false;
+
+// Batched telemetry state so concurrent cache hits never saturate Postgres
+const pendingMetrics = { upstream_hits: 0, cache_hits: 0, stale_serves: 0, error_count: 0 };
+let lastMetricFlushAt = 0;
+let metricFlushInFlight = false;
+
+// In-memory quota & singleton client so live score misses have 0ms DB pre-flight latency
+let sharedAdminClient: SupabaseClient | null | undefined;
+let cachedQuotaDate = '';
+let cachedDailyUpstreamHits = 0;
+let quotaRefreshScheduledAt = 0;
 
 // Circuit breaker state
 let consecutiveUpstreamFailures = 0;
 let circuitOpenUntil = 0;
+
+function isLiveCacheGroup(group: CacheGroup): boolean {
+  return (
+    group === 'live_scores' ||
+    group === 'live_commentary' ||
+    group === 'live_scorecard' ||
+    group === 'live_ball_event' ||
+    group === 'live_odds'
+  );
+}
+
+function getAdminClient(): SupabaseClient | null {
+  if (sharedAdminClient !== undefined) return sharedAdminClient;
+  const supabaseUrl = Deno.env.get('SUPABASE_URL');
+  const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+  sharedAdminClient =
+    supabaseUrl && serviceKey
+      ? createClient(supabaseUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } })
+      : null;
+  return sharedAdminClient;
+}
+
+function computeLiveFingerprint(endpoint: string, payload: unknown): string {
+  if (!payload || typeof payload !== 'object') return '';
+  const obj = payload as Record<string, unknown>;
+  if (endpoint === '/matches' && Array.isArray(obj.items)) {
+    return (obj.items as Array<Record<string, unknown>>)
+      .slice(0, 20)
+      .map((m) => {
+        const ta = m.teama as Record<string, unknown> | undefined;
+        const tb = m.teamb as Record<string, unknown> | undefined;
+        return `${m.match_id}:${m.status}:${m.status_note || ''}:${ta?.scores_full || ''}:${tb?.scores_full || ''}`;
+      })
+      .join('|');
+  }
+  if (/^\/matches\/\d+\/(info|live|scorecard)$/.test(endpoint)) {
+    const info = (obj.match_info as Record<string, unknown>) || obj;
+    const live = (obj.live as Record<string, unknown>) || obj;
+    const ls = (live.live_score as Record<string, unknown>) || {};
+    const bats = Array.isArray(live.batsmen) ? (live.batsmen as Array<Record<string, unknown>>) : [];
+    const bowls = Array.isArray(live.bowlers) ? (live.bowlers as Array<Record<string, unknown>>) : [];
+    const comms = Array.isArray(live.commentaries) ? (live.commentaries as Array<Record<string, unknown>>) : [];
+    const lastComm = comms.length > 0 ? comms[comms.length - 1] : null;
+    const firstComm = comms.length > 0 ? comms[0] : null;
+    const ta = info.teama as Record<string, unknown> | undefined;
+    const tb = info.teamb as Record<string, unknown> | undefined;
+    return [
+      info.status,
+      info.status_note,
+      ta?.scores_full,
+      tb?.scores_full,
+      ls.runs,
+      ls.wickets,
+      ls.overs,
+      bats[0]?.runs,
+      bats[0]?.balls_faced,
+      bats[1]?.runs,
+      bowls[0]?.overs,
+      bowls[0]?.runs_conceded,
+      bowls[0]?.wickets,
+      comms.length,
+      lastComm?.event_id || `${lastComm?.over}.${lastComm?.ball}`,
+      firstComm?.event_id || `${firstComm?.over}.${firstComm?.ball}`,
+    ].join('|');
+  }
+  if (/^\/matches\/\d+\/ballevent$/.test(endpoint)) {
+    return String(obj.ball_event || '');
+  }
+  return '';
+}
+
+async function broadcastRealtimeIfLiveChanged(
+  adminClient: SupabaseClient | null,
+  endpoint: string,
+  params: Record<string, string>,
+  payload: unknown
+): Promise<void> {
+  if (!adminClient || !payload || typeof payload !== 'object') return;
+  try {
+    if (endpoint === '/matches' && params.status === '3') {
+      const ch = adminClient.channel('entitysport_live_matches');
+      await ch.send({ type: 'broadcast', event: 'live_list_update', payload });
+      await adminClient.removeChannel(ch);
+      return;
+    }
+    const match = endpoint.match(/^\/matches\/(\d+)\/(info|live|ballevent|odds)$/);
+    if (match) {
+      const matchId = match[1];
+      const obj = payload as Record<string, unknown>;
+      const info = (obj.match_info as Record<string, unknown>) || obj;
+      const status = Number(info?.status);
+      // Broadcast active live updates (and final completion transitions)
+      if (!status || status === 3 || status === 2 || status === 4) {
+        const ch = adminClient.channel(`entitysport_push_${matchId}`);
+        await ch.send({
+          type: 'broadcast',
+          event: 'match_update',
+          payload: { ...obj, match_id: Number(matchId), _sourceEndpoint: endpoint },
+        });
+        await adminClient.removeChannel(ch);
+      }
+    }
+  } catch {
+    // Non-fatal realtime broadcast failure
+  }
+}
 
 function normalizeOrigin(val: string): string {
   return val.trim().replace(/\/+$/, '');
@@ -221,11 +339,7 @@ function buildCacheKey(endpoint: string, params: Record<string, string>): string
   return sorted ? `${endpoint}?${sorted}` : endpoint;
 }
 
-async function getCacheConfig(adminClient: SupabaseClient | null): Promise<Record<CacheGroup, CacheConfigEntry>> {
-  const now = Date.now();
-  if (now < configExpiresAt || !adminClient) {
-    return cachedConfigMap;
-  }
+async function refreshCacheConfig(adminClient: SupabaseClient): Promise<void> {
   try {
     const { data, error } = await adminClient
       .from('cricket_cache_config')
@@ -235,8 +349,12 @@ async function getCacheConfig(adminClient: SupabaseClient | null): Promise<Recor
       for (const row of data) {
         const grp = row.endpoint_group as CacheGroup;
         if (grp && next[grp]) {
+          const dbTtl = Number(row.ttl_seconds);
+          const resolvedTtl = isLiveCacheGroup(grp)
+            ? (dbTtl > 12 ? dbTtl : Math.min(next[grp].ttlSeconds, Math.max(1, dbTtl || next[grp].ttlSeconds)))
+            : Math.max(1, dbTtl || next[grp].ttlSeconds);
           next[grp] = {
-            ttlSeconds: Math.max(5, Number(row.ttl_seconds) || next[grp].ttlSeconds),
+            ttlSeconds: resolvedTtl,
             staleSeconds: Math.max(30, Number(row.stale_seconds) || next[grp].staleSeconds),
             dailyQuotaLimit: Math.max(100, Number(row.daily_quota_limit) || next[grp].dailyQuotaLimit),
           };
@@ -244,10 +362,24 @@ async function getCacheConfig(adminClient: SupabaseClient | null): Promise<Recor
       }
       cachedConfigMap = next;
     }
-    configExpiresAt = now + 5 * 60 * 1000;
+    configLoadedOnce = true;
   } catch {
-    configExpiresAt = now + 60 * 1000;
+    configExpiresAt = Date.now() + 60 * 1000;
   }
+}
+
+async function getCacheConfig(adminClient: SupabaseClient | null): Promise<Record<CacheGroup, CacheConfigEntry>> {
+  const now = Date.now();
+  if (now < configExpiresAt || !adminClient) {
+    return cachedConfigMap;
+  }
+  configExpiresAt = now + 5 * 60 * 1000;
+  if (configLoadedOnce) {
+    // Non-blocking refresh after warm boot so live calls never pause for config DB read
+    runBackground(refreshCacheConfig(adminClient));
+    return cachedConfigMap;
+  }
+  await refreshCacheConfig(adminClient);
   return cachedConfigMap;
 }
 
@@ -287,6 +419,27 @@ async function recordMetric(
   field: 'upstream_hits' | 'cache_hits' | 'stale_serves' | 'error_count'
 ): Promise<void> {
   if (!adminClient) return;
+  pendingMetrics[field] += 1;
+
+  const now = Date.now();
+  const totalPending =
+    pendingMetrics.upstream_hits +
+    pendingMetrics.cache_hits +
+    pendingMetrics.stale_serves +
+    pendingMetrics.error_count;
+
+  if (metricFlushInFlight || (now - lastMetricFlushAt < 10_000 && totalPending < 25)) {
+    return;
+  }
+
+  metricFlushInFlight = true;
+  lastMetricFlushAt = now;
+  const delta = { ...pendingMetrics };
+  pendingMetrics.upstream_hits = 0;
+  pendingMetrics.cache_hits = 0;
+  pendingMetrics.stale_serves = 0;
+  pendingMetrics.error_count = 0;
+
   const today = new Date().toISOString().slice(0, 10);
   try {
     const { data } = await adminClient
@@ -297,34 +450,53 @@ async function recordMetric(
 
     const row = {
       metric_date: today,
-      upstream_hits: Number(data?.upstream_hits || 0) + (field === 'upstream_hits' ? 1 : 0),
-      cache_hits: Number(data?.cache_hits || 0) + (field === 'cache_hits' ? 1 : 0),
-      stale_serves: Number(data?.stale_serves || 0) + (field === 'stale_serves' ? 1 : 0),
-      error_count: Number(data?.error_count || 0) + (field === 'error_count' ? 1 : 0),
+      upstream_hits: Number(data?.upstream_hits || 0) + delta.upstream_hits,
+      cache_hits: Number(data?.cache_hits || 0) + delta.cache_hits,
+      stale_serves: Number(data?.stale_serves || 0) + delta.stale_serves,
+      error_count: Number(data?.error_count || 0) + delta.error_count,
       updated_at: new Date().toISOString(),
     };
     await adminClient.from('cricket_api_metrics').upsert(row, { onConflict: 'metric_date' });
   } catch {
-    // Non-fatal telemetry failure
+    // Re-queue failed increments silently
+    pendingMetrics.upstream_hits += delta.upstream_hits;
+    pendingMetrics.cache_hits += delta.cache_hits;
+    pendingMetrics.stale_serves += delta.stale_serves;
+    pendingMetrics.error_count += delta.error_count;
+  } finally {
+    metricFlushInFlight = false;
   }
 }
 
-async function isDailyQuotaExceeded(
+function isDailyQuotaExceededFast(
   adminClient: SupabaseClient | null,
   limit: number
-): Promise<boolean> {
-  if (!adminClient) return false;
-  try {
-    const today = new Date().toISOString().slice(0, 10);
-    const { data } = await adminClient
-      .from('cricket_api_metrics')
-      .select('upstream_hits')
-      .eq('metric_date', today)
-      .maybeSingle();
-    return Number(data?.upstream_hits || 0) >= limit;
-  } catch {
-    return false;
+): boolean {
+  const today = new Date().toISOString().slice(0, 10);
+  if (cachedQuotaDate !== today) {
+    cachedQuotaDate = today;
+    cachedDailyUpstreamHits = 0;
+    quotaRefreshScheduledAt = 0;
   }
+
+  const now = Date.now();
+  if (adminClient && now >= quotaRefreshScheduledAt) {
+    quotaRefreshScheduledAt = now + 30_000;
+    runBackground(
+      (async () => {
+        const { data } = await adminClient
+          .from('cricket_api_metrics')
+          .select('upstream_hits')
+          .eq('metric_date', today)
+          .maybeSingle();
+        if (data?.upstream_hits !== undefined) {
+          cachedDailyUpstreamHits = Math.max(cachedDailyUpstreamHits, Number(data.upstream_hits || 0));
+        }
+      })()
+    );
+  }
+
+  return cachedDailyUpstreamHits >= limit;
 }
 
 class UpstreamError extends Error {
@@ -340,7 +512,8 @@ async function fetchSingleUpstreamUrl(
   endpoint: string,
   params: Record<string, string>,
   token: string,
-  ifNoneMatch?: string | null
+  ifNoneMatch?: string | null,
+  isLiveFast = false
 ): Promise<{ notModified: true } | { notModified: false; payload: unknown; etag: string | null }> {
   const url = new URL(`${baseUrl}${endpoint}`);
   url.searchParams.set('token', token);
@@ -373,7 +546,7 @@ async function fetchSingleUpstreamUrl(
         throw err;
       }
       if (attempt === 0) {
-        await new Promise((r) => setTimeout(r, 400));
+        await new Promise((r) => setTimeout(r, isLiveFast ? 120 : 350));
         continue;
       }
       throw err;
@@ -388,25 +561,41 @@ async function fetchUpstream(
   endpoint: string,
   params: Record<string, string>,
   token: string,
-  ifNoneMatch?: string | null
+  ifNoneMatch?: string | null,
+  isLiveFast = false
 ): Promise<{ notModified: true } | { notModified: false; payload: unknown; etag: string | null }> {
+  // EntitySport serves /matches/{id}/live primarily under /v2 (Exchange uses /info)
+  if (/^\/matches\/\d+\/live$/.test(endpoint)) {
+    try {
+      return await fetchSingleUpstreamUrl(API_V2_BASE, endpoint, params, token, ifNoneMatch, isLiveFast);
+    } catch {
+      return await fetchSingleUpstreamUrl(API_BASE, endpoint, params, token, ifNoneMatch, isLiveFast);
+    }
+  }
+
   try {
-    return await fetchSingleUpstreamUrl(API_BASE, endpoint, params, token, ifNoneMatch);
+    return await fetchSingleUpstreamUrl(API_BASE, endpoint, params, token, ifNoneMatch, isLiveFast);
   } catch (err) {
     // EntitySport serves Wagon Wheel data under /v2/matches/{id}/wagons on some plans
     if (/^\/matches\/\d+\/wagons$/.test(endpoint) && err instanceof UpstreamError) {
-      return await fetchSingleUpstreamUrl(API_V2_BASE, endpoint, params, token, ifNoneMatch);
+      return await fetchSingleUpstreamUrl(API_V2_BASE, endpoint, params, token, ifNoneMatch, isLiveFast);
     }
     throw err;
   }
 }
 
 Deno.serve(async (req: Request): Promise<Response> => {
+  const reqStartedAt = performance.now();
   const corsHeaders = makeCorsHeaders(req);
   const respond = (body: unknown, status = 200, extraHeaders: Record<string, string> = {}) =>
     new Response(JSON.stringify(body), {
       status,
-      headers: { ...corsHeaders, 'Content-Type': 'application/json', ...extraHeaders },
+      headers: {
+        ...corsHeaders,
+        'Content-Type': 'application/json',
+        'X-Proxy-Time-Ms': String(Math.round(performance.now() - reqStartedAt)),
+        ...extraHeaders,
+      },
     });
 
   if (req.method === 'OPTIONS') {
@@ -452,22 +641,23 @@ Deno.serve(async (req: Request): Promise<Response> => {
     return respond({ ok: false, error: 'This cricket endpoint is not enabled on the current API plan.' }, 403);
   }
 
-  const supabaseUrl = Deno.env.get('SUPABASE_URL');
-  const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
-  const adminClient =
-    supabaseUrl && serviceKey
-      ? createClient(supabaseUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } })
-      : null;
+  const adminClient = getAdminClient();
 
   const cfgMap = await getCacheConfig(adminClient);
   const groupCfg = cfgMap[cacheGroup];
+  const liveGroup = isLiveCacheGroup(cacheGroup);
   const bypass = Boolean(rawBody.bypassCache) && cacheGroup !== 'completed_matches';
 
-  // 1. L1 In-Memory Isolate Cache
+  const makeCacheControl = (ttlSec: number) =>
+    liveGroup
+      ? 'no-store, no-cache, must-revalidate'
+      : `public, max-age=${ttlSec}, stale-while-revalidate=${groupCfg.staleSeconds}`;
+
+  // 1. L1 In-Memory Isolate Cache (0ms DB latency)
   const l1 = l1Cache.get(cacheKey);
   if (!bypass && l1 && now < l1.expiresAt) {
     runBackground(recordMetric(adminClient, 'cache_hits'));
-    const maxAge = Math.max(5, Math.floor((l1.expiresAt - now) / 1000));
+    const maxAge = Math.max(1, Math.floor((l1.expiresAt - now) / 1000));
     return respond(
       {
         ok: true,
@@ -480,14 +670,15 @@ Deno.serve(async (req: Request): Promise<Response> => {
       200,
       {
         'X-Cache': 'L1-HIT',
-        'Cache-Control': `public, max-age=${maxAge}, stale-while-revalidate=${groupCfg.staleSeconds}`,
+        'Cache-Control': makeCacheControl(maxAge),
       }
     );
   }
 
-  // 2. L2 Shared Persistent Supabase PostgreSQL Cache
-  let l2StaleCandidate: L1Entry | null = l1 && now < l1.staleUntil ? l1 : null;
-  if (!bypass && adminClient) {
+  // 2. L2 Shared Persistent Supabase PostgreSQL Cache — ONLY on cold L1 isolate misses
+  //    (Avoids adding a blocking Postgres round-trip on every 2s live score refresh)
+  let l2StaleCandidate: (L1Entry & { fingerprint?: string }) | null = l1 && now < l1.staleUntil ? l1 : null;
+  if (!bypass && !l1 && adminClient) {
     try {
       const { data: dbRow } = await adminClient
         .from('cricket_api_cache')
@@ -499,18 +690,19 @@ Deno.serve(async (req: Request): Promise<Response> => {
         const expMs = new Date(dbRow.expires_at).getTime();
         const staleMs = new Date(dbRow.stale_until).getTime();
         const updatedMs = new Date(dbRow.updated_at).getTime();
-        const entry: L1Entry = {
+        const entry: L1Entry & { fingerprint?: string } = {
           payload: dbRow.payload,
           etag: dbRow.etag,
           cachedAt: updatedMs,
           expiresAt: expMs,
           staleUntil: staleMs,
+          fingerprint: liveGroup ? computeLiveFingerprint(endpoint, dbRow.payload) : undefined,
         };
 
         if (now < expMs) {
           l1Cache.set(cacheKey, entry);
           runBackground(recordMetric(adminClient, 'cache_hits'));
-          const maxAge = Math.max(5, Math.floor((expMs - now) / 1000));
+          const maxAge = Math.max(1, Math.floor((expMs - now) / 1000));
           return respond(
             {
               ok: true,
@@ -523,7 +715,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
             200,
             {
               'X-Cache': 'L2-HIT',
-              'Cache-Control': `public, max-age=${maxAge}, stale-while-revalidate=${groupCfg.staleSeconds}`,
+              'Cache-Control': makeCacheControl(maxAge),
             }
           );
         }
@@ -536,9 +728,9 @@ Deno.serve(async (req: Request): Promise<Response> => {
     }
   }
 
-  // 3. Circuit Breaker or Quota Cap Check -> serve stale cleanly if available
+  // 3. Circuit Breaker or Quota Cap Check -> serve stale cleanly if available (0ms in-memory check)
   const quotaEnvLimit = Number(Deno.env.get('ENTITYSPORT_DAILY_QUOTA_LIMIT') || groupCfg.dailyQuotaLimit);
-  if (now < circuitOpenUntil || (await isDailyQuotaExceeded(adminClient, quotaEnvLimit))) {
+  if (now < circuitOpenUntil || isDailyQuotaExceededFast(adminClient, quotaEnvLimit)) {
     if (l2StaleCandidate) {
       runBackground(recordMetric(adminClient, 'stale_serves'));
       return respond(
@@ -551,7 +743,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
           source: 'stale',
         },
         200,
-        { 'X-Cache': 'STALE-CIRCUIT', 'Cache-Control': 'public, max-age=15' }
+        { 'X-Cache': 'STALE-CIRCUIT', 'Cache-Control': liveGroup ? 'no-store' : 'public, max-age=15' }
       );
     }
     return respond(
@@ -560,12 +752,13 @@ Deno.serve(async (req: Request): Promise<Response> => {
     );
   }
 
-  // 4. Singleflight In-Flight Deduplication + Upstream Fetch + L2 Write
-  let pending = inFlight.get(cacheKey);
+  // 4. Singleflight In-Flight Deduplication + Upstream Fetch + Background L2 Write & Realtime Broadcast
+  const flightKey = bypass ? `${cacheKey}::bypass` : cacheKey;
+  let pending = inFlight.get(flightKey);
   if (!pending) {
     pending = (async () => {
       try {
-        const upRes = await fetchUpstream(endpoint, params, token, l2StaleCandidate?.etag);
+        const upRes = await fetchUpstream(endpoint, params, token, l2StaleCandidate?.etag, liveGroup);
         consecutiveUpstreamFailures = 0;
 
         let payload: unknown;
@@ -579,37 +772,44 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
         const { ttlMs, staleMs } = adjustTtlByMatchStatus(endpoint, payload, groupCfg, cfgMap);
         const ts = Date.now();
-        const entry: L1Entry = {
+        const prevFp = l1?.fingerprint ?? l2StaleCandidate?.fingerprint ?? '';
+        const nextFp = liveGroup ? computeLiveFingerprint(endpoint, payload) : '';
+        const entry: L1Entry & { fingerprint?: string } = {
           payload,
           etag,
           cachedAt: ts,
           expiresAt: ts + ttlMs,
           staleUntil: ts + ttlMs + staleMs,
+          fingerprint: nextFp,
         };
         l1Cache.set(cacheKey, entry);
+        cachedDailyUpstreamHits += 1;
 
         if (adminClient) {
-          runBackground(
-            Promise.all([
-              adminClient
-                .from('cricket_api_cache')
-                .upsert(
-                  {
-                    cache_key: cacheKey,
-                    endpoint,
-                    payload,
-                    etag,
-                    expires_at: new Date(entry.expiresAt).toISOString(),
-                    stale_until: new Date(entry.staleUntil).toISOString(),
-                    last_error: null,
-                    updated_at: new Date(ts).toISOString(),
-                  },
-                  { onConflict: 'cache_key' }
-                )
-                .then(() => {}),
-              recordMetric(adminClient, 'upstream_hits'),
-            ])
-          );
+          const bgTasks: Promise<unknown>[] = [
+            adminClient
+              .from('cricket_api_cache')
+              .upsert(
+                {
+                  cache_key: cacheKey,
+                  endpoint,
+                  payload,
+                  etag,
+                  expires_at: new Date(entry.expiresAt).toISOString(),
+                  stale_until: new Date(entry.staleUntil).toISOString(),
+                  last_error: null,
+                  updated_at: new Date(ts).toISOString(),
+                },
+                { onConflict: 'cache_key' }
+              )
+              .then(() => {}),
+            recordMetric(adminClient, 'upstream_hits'),
+          ];
+          // Broadcast changed live scores over Supabase Realtime asynchronously (0ms delay to caller)
+          if (liveGroup && nextFp && nextFp !== prevFp) {
+            bgTasks.push(broadcastRealtimeIfLiveChanged(adminClient, endpoint, params, payload));
+          }
+          runBackground(Promise.all(bgTasks));
         }
 
         return { ...entry, source: 'upstream' as const };
@@ -620,7 +820,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
         }
         consecutiveUpstreamFailures += 1;
         if (consecutiveUpstreamFailures >= 4) {
-          circuitOpenUntil = Date.now() + 60_000;
+          circuitOpenUntil = Date.now() + 30_000;
         }
         runBackground(recordMetric(adminClient, 'error_count'));
 
@@ -631,16 +831,16 @@ Deno.serve(async (req: Request): Promise<Response> => {
         throw err;
       }
     })().finally(() => {
-      inFlight.delete(cacheKey);
+      inFlight.delete(flightKey);
     });
 
-    inFlight.set(cacheKey, pending);
+    inFlight.set(flightKey, pending);
   }
 
   try {
     const result = await pending;
     const isStale = result.source === 'stale';
-    const maxAge = isStale ? 15 : Math.max(5, Math.floor((result.expiresAt - Date.now()) / 1000));
+    const maxAge = isStale ? 5 : Math.max(1, Math.floor((result.expiresAt - Date.now()) / 1000));
     return respond(
       {
         ok: true,
@@ -653,7 +853,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
       200,
       {
         'X-Cache': isStale ? 'STALE-FALLBACK' : 'MISS',
-        'Cache-Control': `public, max-age=${maxAge}, stale-while-revalidate=${groupCfg.staleSeconds}`,
+        'Cache-Control': makeCacheControl(maxAge),
       }
     );
   } catch (err) {

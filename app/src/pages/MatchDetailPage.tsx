@@ -14,6 +14,8 @@ import {
 } from 'lucide-react';
 import {
   getFullMatchData,
+  normalizeFullMatchPayload,
+  invalidateLiveMatchCache,
   getMatchInningsCommentary,
   getMatchOdds,
   getMatchStatusLabel,
@@ -24,6 +26,7 @@ import { subscribeToMatchLiveStream } from '../services/liveStreamService';
 import TeamFlag from '../components/common/TeamFlag';
 import PlayerStatsModal from '../components/common/PlayerStatsModal';
 import MatchStatsChartsPanel from '../components/match/MatchStatsChartsPanel';
+import LiveEventCelebration, { type LiveCelebrationEvent } from '../components/match/LiveEventCelebration';
 import type {
   FullMatchData,
   Innings,
@@ -75,6 +78,103 @@ function normalizeNewestFirst(items?: CommentaryItem[] | null): CommentaryItem[]
   return isOldestFirst ? [...items].reverse() : [...items];
 }
 
+function parseOversToBalls(overs?: string | number | null): number {
+  if (overs === undefined || overs === null) return 0;
+  const parts = String(overs).split('.');
+  const completed = Number(parts[0]) || 0;
+  const ball = Number(parts[1]) || 0;
+  return completed * 6 + ball;
+}
+
+function getLiveProgressRank(full?: FullMatchData | null): number {
+  if (!full?.live) return 0;
+  const inn = Number(full.live.live_inning_number || full.scorecard?.innings?.length || 1);
+  const balls = parseOversToBalls(full.live.live_score?.overs);
+  const runs = Number(full.live.live_score?.runs || 0);
+  const wkts = Number(full.live.live_score?.wickets || 0);
+  const comms = Array.isArray(full.live.commentaries) ? full.live.commentaries.length : 0;
+  return inn * 1_000_000 + balls * 1_000 + runs + wkts * 10 + comms * 0.001;
+}
+
+function buildLiveSnapshotSignature(full?: FullMatchData | null): string {
+  if (!full) return '';
+  const m = full.match;
+  const l = full.live;
+  const ls = l?.live_score;
+  const bats = (l?.batsmen || []).slice(0, 2).map((b) => `${b.batsman_id}:${b.runs}:${b.balls_faced}:${b.fours}:${b.sixes}`).join(',');
+  const bowls = (l?.bowlers || []).slice(0, 2).map((b) => `${b.bowler_id}:${b.overs}:${b.runs_conceded}:${b.wickets}`).join(',');
+  const comms = l?.commentaries || [];
+  const lastC = comms[comms.length - 1];
+  const firstC = comms[0];
+  const inns = full.scorecard?.innings || [];
+  const activeInn = inns[inns.length - 1];
+  return [
+    m?.status,
+    m?.status_note,
+    m?.equation,
+    m?.teama?.scores_full,
+    m?.teamb?.scores_full,
+    l?.live_inning_number,
+    l?.team_batting,
+    ls?.runs,
+    ls?.wickets,
+    ls?.overs,
+    ls?.runrate,
+    ls?.required_runrate,
+    bats,
+    bowls,
+    comms.length,
+    lastC?.event_id || `${lastC?.over}.${lastC?.ball}`,
+    firstC?.event_id || `${firstC?.over}.${firstC?.ball}`,
+    inns.length,
+    activeInn?.scores_full,
+    activeInn?.batsmen?.length,
+    activeInn?.bowlers?.length,
+  ].join('|');
+}
+
+function mergeLiveMatchData(prev: FullMatchData | null, incoming: FullMatchData): FullMatchData {
+  if (!prev) return incoming;
+
+  // Reject stale out-of-order updates while match remains live
+  const prevStatus = Number(prev.match?.status);
+  const nextStatus = Number(incoming.match?.status);
+  if (prevStatus === 3 && nextStatus === 3) {
+    const prevRank = getLiveProgressRank(prev);
+    const nextRank = getLiveProgressRank(incoming);
+    if (nextRank > 0 && prevRank > 0 && nextRank < prevRank) {
+      return prev;
+    }
+  }
+
+  // Zero re-render if live visible state did not change
+  if (buildLiveSnapshotSignature(prev) === buildLiveSnapshotSignature(incoming)) {
+    return prev;
+  }
+
+  // Keep existing playing11/man_of_the_match references when unchanged
+  const prevTeamASquadLen = prev.playing11?.teama?.squads?.length ?? 0;
+  const prevTeamBSquadLen = prev.playing11?.teamb?.squads?.length ?? 0;
+  const nextTeamASquadLen = incoming.playing11?.teama?.squads?.length ?? 0;
+  const nextTeamBSquadLen = incoming.playing11?.teamb?.squads?.length ?? 0;
+  const keepPlaying11 =
+    Boolean(prev.playing11) &&
+    prevTeamASquadLen > 0 &&
+    prevTeamASquadLen === nextTeamASquadLen &&
+    prevTeamBSquadLen === nextTeamBSquadLen;
+
+  return {
+    match: incoming.match,
+    live: incoming.live ?? prev.live,
+    scorecard:
+      incoming.scorecard?.innings && incoming.scorecard.innings.length > 0
+        ? incoming.scorecard
+        : prev.scorecard,
+    playing11: keepPlaying11 ? prev.playing11 : incoming.playing11,
+    man_of_the_match: incoming.man_of_the_match ?? prev.man_of_the_match,
+  };
+}
+
 export default function MatchDetailPage() {
   const { matchId } = useParams<{ matchId: string }>();
   const [searchParams] = useSearchParams();
@@ -98,11 +198,147 @@ export default function MatchDetailPage() {
   // Player Career Statistics Modal state
   const [selectedPlayer, setSelectedPlayer] = useState<{ id: number | string; name: string } | null>(null);
 
-  // Polling ref to track live matches
-  const pollTimerRef = useRef<any>(null);
+  // Polling & concurrency guards to prevent overlapping or stale score overwrites
+  const pollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const scoreSyncInFlightRef = useRef(false);
+
+  // Live celebration state (4, 6, match win / loss / draw — live transitions only)
+  const [celebrationEvent, setCelebrationEvent] = useState<LiveCelebrationEvent | null>(null);
+  const celebrationTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const celebrationInitRef = useRef(false);
+  const lastCelebratedBallKeyRef = useRef('');
+  const lastCelebratedStatusRef = useRef<number | null>(null);
+
+  const showCelebration = (ev: LiveCelebrationEvent, durationMs: number) => {
+    if (celebrationTimerRef.current) clearTimeout(celebrationTimerRef.current);
+    setCelebrationEvent(ev);
+    celebrationTimerRef.current = setTimeout(() => {
+      setCelebrationEvent(null);
+    }, durationMs);
+  };
+
+  const evaluateLiveCelebration = (incoming: FullMatchData) => {
+    const newestComms = normalizeNewestFirst(incoming.live?.commentaries);
+    const latestBall = newestComms.find(isRealDelivery);
+    const latestBallKey = latestBall
+      ? String(latestBall.event_id || `${latestBall.over}.${latestBall.ball}:${latestBall.run}`)
+      : '';
+    const statusNum = Number(incoming.match?.status || 0);
+
+    // Seed baselines on initial page load so historical events never re-trigger celebrations
+    if (!celebrationInitRef.current) {
+      celebrationInitRef.current = true;
+      lastCelebratedBallKeyRef.current = latestBallKey;
+      lastCelebratedStatusRef.current = statusNum;
+      return;
+    }
+
+    const prevStatus = lastCelebratedStatusRef.current;
+    lastCelebratedStatusRef.current = statusNum;
+
+    // 1. Live -> Completed Result Celebration (Win / Tough Loss / Draw)
+    if (prevStatus === 3 && statusNum === 2) {
+      const resultText = (incoming.match?.status_note || incoming.match?.equation || incoming.match?.result || '').trim();
+      if (/draw|drawn|tied|tie|no result|abandoned/i.test(resultText)) {
+        showCelebration(
+          {
+            id: `result_draw_${Date.now()}`,
+            kind: 'draw',
+            headline: 'Match Complete',
+            subline: resultText || 'Match ended in a draw / tie',
+          },
+          4000
+        );
+        return;
+      }
+
+      const teamAName = (incoming.match?.teama?.name || '').trim();
+      const teamAShort = (incoming.match?.teama?.short_name || '').trim();
+      const teamBName = (incoming.match?.teamb?.name || '').trim();
+      const teamBShort = (incoming.match?.teamb?.short_name || '').trim();
+      const indiaSideRegex = /^(india|india women|ind|ind-w)$/i;
+      const hasIndiaSide =
+        indiaSideRegex.test(teamAName) ||
+        indiaSideRegex.test(teamAShort) ||
+        indiaSideRegex.test(teamBName) ||
+        indiaSideRegex.test(teamBShort);
+
+      const indiaWonRegex = /\b(india|india women|ind|ind-w)\b.*\bwon\b/i;
+      const winId = Number(incoming.match?.winning_team_id || 0);
+      const indiaTeamId = indiaSideRegex.test(teamAName) || indiaSideRegex.test(teamAShort)
+        ? Number(incoming.match?.teama?.team_id || 0)
+        : indiaSideRegex.test(teamBName) || indiaSideRegex.test(teamBShort)
+          ? Number(incoming.match?.teamb?.team_id || 0)
+          : 0;
+      const indiaWonById = winId > 0 && indiaTeamId > 0 && winId === indiaTeamId;
+      const indiaLost = hasIndiaSide && !indiaWonById && !indiaWonRegex.test(resultText) && /\bwon\b/i.test(resultText);
+
+      if (indiaLost) {
+        showCelebration(
+          {
+            id: `result_loss_${Date.now()}`,
+            kind: 'loss',
+            headline: 'Heartbreaker • Well Fought',
+            subline: resultText || 'Match finished — tough defeat',
+          },
+          4400
+        );
+      } else {
+        showCelebration(
+          {
+            id: `result_win_${Date.now()}`,
+            kind: 'win',
+            headline: 'Victory!',
+            subline: resultText || 'Match won!',
+          },
+          4400
+        );
+      }
+      return;
+    }
+
+    // 2. Live Delivery Boundary Celebration (6 & 4)
+    if (statusNum === 3 && latestBall && latestBallKey && latestBallKey !== lastCelebratedBallKeyRef.current) {
+      lastCelebratedBallKeyRef.current = latestBallKey;
+      const isSix = Boolean(latestBall.six) || Number(latestBall.run) === 6;
+      const isFour = Boolean(latestBall.four) || Number(latestBall.run) === 4;
+      if (isSix) {
+        showCelebration(
+          {
+            id: `six_${latestBallKey}_${Date.now()}`,
+            kind: 'six',
+            headline: '6 • Maximum!',
+            subline: latestBall.commentary?.split(',').slice(0, 2).join(', ') || `Over ${latestBall.over}.${latestBall.ball}`,
+          },
+          2700
+        );
+      } else if (isFour) {
+        showCelebration(
+          {
+            id: `four_${latestBallKey}_${Date.now()}`,
+            kind: 'four',
+            headline: '4 • Boundary!',
+            subline: latestBall.commentary?.split(',').slice(0, 2).join(', ') || `Over ${latestBall.over}.${latestBall.ball}`,
+          },
+          2400
+        );
+      }
+    } else if (latestBallKey) {
+      lastCelebratedBallKeyRef.current = latestBallKey;
+    }
+  };
+
+  const applyIncomingMatchData = (incoming: FullMatchData) => {
+    evaluateLiveCelebration(incoming);
+    setData((prev) => mergeLiveMatchData(prev, incoming));
+  };
 
   useEffect(() => {
     if (!matchId) return;
+    celebrationInitRef.current = false;
+    lastCelebratedBallKeyRef.current = '';
+    lastCelebratedStatusRef.current = null;
+    setCelebrationEvent(null);
 
     try {
       window.scrollTo({ top: 0, behavior: 'auto' });
@@ -117,6 +353,7 @@ export default function MatchDetailPage() {
       try {
         const fullData = await getFullMatchData(Number(matchId));
         if (!isMounted) return;
+        evaluateLiveCelebration(fullData);
         setData(fullData);
 
         // Default active innings to latest inning if available
@@ -149,77 +386,122 @@ export default function MatchDetailPage() {
 
     return () => {
       isMounted = false;
-      if (pollTimerRef.current) clearInterval(pollTimerRef.current);
+      if (pollTimerRef.current) clearTimeout(pollTimerRef.current);
+      if (celebrationTimerRef.current) clearTimeout(celebrationTimerRef.current);
     };
   }, [matchId]);
 
-  // Poll match scorecard ONLY when the match is actually LIVE (status === 3) and tab is visible
+  // Ultra-fast non-overlapping live polling (1s cadence) ONLY when match is LIVE (status === 3), tab visible, & online
   const isCurrentlyLive = data?.match?.status === 3;
   useEffect(() => {
     if (!matchId || !isCurrentlyLive) {
       if (pollTimerRef.current) {
-        clearInterval(pollTimerRef.current);
+        clearTimeout(pollTimerRef.current);
         pollTimerRef.current = null;
       }
       return;
     }
 
     let active = true;
-    const syncLiveScorecard = async () => {
+    const scheduleNext = (delayMs = 1000) => {
       if (!active) return;
-      if (typeof document !== 'undefined' && document.hidden) return;
-      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+      if (pollTimerRef.current) clearTimeout(pollTimerRef.current);
+      pollTimerRef.current = setTimeout(() => {
+        void syncLiveScorecard(false);
+      }, delayMs);
+    };
+
+    const syncLiveScorecard = async (bypassCache = false) => {
+      if (!active) return;
+      if (typeof document !== 'undefined' && document.hidden) {
+        scheduleNext(1000);
+        return;
+      }
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        scheduleNext(1000);
+        return;
+      }
+      if (scoreSyncInFlightRef.current) {
+        scheduleNext(1000);
+        return;
+      }
+      scoreSyncInFlightRef.current = true;
       try {
-        const updated = await getFullMatchData(Number(matchId), false);
-        if (active) setData(updated);
+        const updated = await getFullMatchData(Number(matchId), bypassCache);
+        if (active) applyIncomingMatchData(updated);
       } catch {
         // Silent catch for background polling
+      } finally {
+        scoreSyncInFlightRef.current = false;
+        scheduleNext(1000);
       }
     };
 
-    pollTimerRef.current = setInterval(syncLiveScorecard, 8000);
-    const onVisibility = () => {
+    scheduleNext(1000);
+    const onResume = () => {
       if (typeof document !== 'undefined' && !document.hidden) {
-        void syncLiveScorecard();
+        void syncLiveScorecard(true);
       }
     };
     if (typeof document !== 'undefined') {
-      document.addEventListener('visibilitychange', onVisibility);
+      document.addEventListener('visibilitychange', onResume);
+    }
+    if (typeof window !== 'undefined') {
+      window.addEventListener('online', onResume);
     }
 
     return () => {
       active = false;
       if (pollTimerRef.current) {
-        clearInterval(pollTimerRef.current);
+        clearTimeout(pollTimerRef.current);
         pollTimerRef.current = null;
       }
       if (typeof document !== 'undefined') {
-        document.removeEventListener('visibilitychange', onVisibility);
+        document.removeEventListener('visibilitychange', onResume);
+      }
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('online', onResume);
       }
     };
   }, [matchId, isCurrentlyLive]);
 
-  // Subscribe to WebSocket + PUSH + Fast Ball Event Stream for this match
+  // Subscribe to Realtime PUSH + Edge Broadcast + Ball Event Stream for sub-300ms internal live updates
   const matchLiveStatus = data?.match?.status === 3;
   useEffect(() => {
     if (!matchId || !data?.match) return;
     let active = true;
-    let lastRefreshAt = 0;
+    let fastSyncInFlight = false;
     const triggerFastScoreSync = () => {
-      const now = Date.now();
-      if (!active || now - lastRefreshAt < 4000) return;
-      lastRefreshAt = now;
-      void getFullMatchData(Number(matchId), false)
+      if (!active || fastSyncInFlight) return;
+      fastSyncInFlight = true;
+      invalidateLiveMatchCache(matchId);
+      void getFullMatchData(Number(matchId), true)
         .then((updated) => {
-          if (active) setData(updated);
+          if (active) applyIncomingMatchData(updated);
         })
-        .catch(() => {});
+        .catch(() => {})
+        .finally(() => {
+          fastSyncInFlight = false;
+        });
     };
 
     const sub = subscribeToMatchLiveStream(matchId, matchLiveStatus, {
       onOddsUpdate: (odds) => setStreamOdds(odds),
       onBallEvent: () => triggerFastScoreSync(),
-      onPushPayload: () => triggerFastScoreSync(),
+      onReconnect: () => triggerFastScoreSync(),
+      onPushPayload: (payload) => {
+        // Apply pushed score payload directly in < 10ms without extra HTTP round-trip
+        if (payload?.raw && (payload.raw.live || payload.raw.match_info || payload.raw.scorecard)) {
+          try {
+            const normalized = normalizeFullMatchPayload(payload.raw);
+            if (active) applyIncomingMatchData(normalized);
+            return;
+          } catch {
+            // Fall through to forced sync if payload was partial
+          }
+        }
+        triggerFastScoreSync();
+      },
     });
     return () => {
       active = false;
@@ -460,6 +742,7 @@ export default function MatchDetailPage() {
 
   return (
     <div className="min-h-screen bg-[#f8fafc] text-gray-800 pb-14 antialiased select-none">
+      <LiveEventCelebration event={celebrationEvent} />
       <div className="max-w-[1480px] mx-auto px-3 sm:px-5 lg:px-6 py-4 sm:py-6 space-y-4 sm:space-y-5">
         {/* ============================================================ */}
         {/* 1A. MOBILE MATCH CARD (Clean Compact CricRocket Style)       */}
@@ -594,7 +877,7 @@ export default function MatchDetailPage() {
               </div>
 
               {/* Team B */}
-              <div className="md:col-span-2 flex items-center justify-between md:justify-end gap-4 text-right">
+              <div className="md:col-span-2 flex items-center justify-start md:justify-end gap-4 text-left md:text-right">
                 <div className="min-w-0 order-2 md:order-1">
                   <h2 className="text-base sm:text-lg font-black text-gray-900 truncate">
                     {match.teamb?.name}

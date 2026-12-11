@@ -294,3 +294,71 @@ body::-webkit-scrollbar,
   opacity: 1;
 }
 
+/* Broadcast Boundary / Match Result Celebration Animations (GPU-only) */
+@keyframes celebrationBannerIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -18px, 0) scale(0.92);
+  }
+  16% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1.02);
+  }
+  24% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  84% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, -10px, 0) scale(0.96);
+  }
+}
+
+@keyframes confettiParticleBurst {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--tx, 0px), var(--ty, -120px), 0) rotate(var(--rot, 240deg)) scale(0.55);
+  }
+}
+
+@keyframes emberDriftDown {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -24px, 0) scale(0.8);
+  }
+  18% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--tx, 16px), 160px, 0) rotate(var(--rot, 90deg)) scale(0.4);
+  }
+}
+
+.animate-celebration-banner {
+  animation: celebrationBannerIn var(--dur, 2.4s) cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-confetti-burst {
+  animation: confettiParticleBurst var(--pdur, 1.5s) cubic-bezier(0.16, 1, 0.3, 1) var(--delay, 0s) forwards;
+}
+
+.animate-ember-drift {
+  animation: emberDriftDown var(--pdur, 2.8s) ease-out var(--delay, 0s) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-celebration-banner,
+  .animate-confetti-burst,
+  .animate-ember-drift {
+    animation: none !important;
+  }
+}
+

@@ -23,6 +23,7 @@ export interface MatchStreamHandlers {
   onOddsUpdate?: (odds: MatchOddsResponse, source: StreamTransport) => void;
   onPushPayload?: (payload: LiveStreamPayload) => void;
   onTransportChange?: (transport: StreamTransport) => void;
+  onReconnect?: () => void;
 }
 
 export interface LiveStreamSubscription {
@@ -32,8 +33,9 @@ export interface LiveStreamSubscription {
 
 /**
  * Subscribe to real-time updates for a cricket match across secure transports:
- * 1. EntitySport PUSH Webhook stream via Supabase Realtime (`entitysport_push_<match_id>`)
- * 2. Smart visibility & offline-aware polling via shared-cache `cricket-proxy`
+ * 1. EntitySport PUSH & Edge Proxy Broadcast stream via Supabase Realtime (`entitysport_push_<match_id>`)
+ *    with automatic reconnection and resynchronization on drop/timeout.
+ * 2. Non-overlapping visibility & offline-aware 1s polling via shared-cache `cricket-proxy`
  */
 export function subscribeToMatchLiveStream(
   matchId: number | string,
@@ -43,9 +45,15 @@ export function subscribeToMatchLiveStream(
   const numericId = Number(matchId);
   let closed = false;
   let transport: StreamTransport = isLiveMatch ? 'live-poll' : 'idle';
-  let ballTimer: ReturnType<typeof setInterval> | null = null;
-  let oddsTimer: ReturnType<typeof setInterval> | null = null;
+  let ballTimer: ReturnType<typeof setTimeout> | null = null;
+  let oddsTimer: ReturnType<typeof setTimeout> | null = null;
+  let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  let ballInFlight = false;
+  let oddsInFlight = false;
   let lastBallEvent = '';
+  let reconnectAttempt = 0;
+  let wasDisconnected = false;
+  let activePushChannel: ReturnType<typeof supabase.channel> | null = null;
 
   const notifyTransport = (next: StreamTransport) => {
     transport = next;
@@ -59,7 +67,7 @@ export function subscribeToMatchLiveStream(
     return true;
   };
 
-  // Emit an incoming real-time payload (from PUSH webhook)
+  // Emit an incoming real-time payload (from PUSH webhook or proxy upstream broadcast)
   const handleRealtimeMessage = (rawData: any, source: StreamTransport) => {
     if (closed || !rawData || typeof rawData !== 'object') return;
     const payload = rawData.response || rawData.data || rawData;
@@ -99,21 +107,70 @@ export function subscribeToMatchLiveStream(
     });
   };
 
-  // 1. EntitySport PUSH Data listener via Supabase Realtime (live matches only)
-  const pushChannel = isLiveMatch
-    ? supabase
-        .channel(`entitysport_push_${matchId}`)
-        .on('broadcast', { event: 'match_update' }, (msg) => {
-          if (closed) return;
-          notifyTransport('push');
-          handleRealtimeMessage(msg.payload, 'push');
-        })
-        .subscribe()
-    : null;
+  const connectPushChannel = () => {
+    if (closed || !isLiveMatch) return;
+    if (activePushChannel) {
+      void supabase.removeChannel(activePushChannel);
+      activePushChannel = null;
+    }
 
-  // 2. Smart Ball Event & Live Odds sync via shared-cache proxy when match is live
+    const channel = supabase
+      .channel(`entitysport_push_${matchId}`)
+      .on('broadcast', { event: 'match_update' }, (msg) => {
+        if (closed) return;
+        notifyTransport('push');
+        handleRealtimeMessage(msg.payload, 'push');
+      })
+      .subscribe((status) => {
+        if (closed) return;
+        if (status === 'SUBSCRIBED') {
+          const recovered = wasDisconnected;
+          wasDisconnected = false;
+          reconnectAttempt = 0;
+          if (recovered) {
+            handlers.onReconnect?.();
+          }
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          wasDisconnected = true;
+          notifyTransport('live-poll');
+          if (!reconnectTimer) {
+            const backoffMs = Math.min(8_000, 1_000 * Math.pow(2, reconnectAttempt));
+            reconnectAttempt += 1;
+            reconnectTimer = setTimeout(() => {
+              reconnectTimer = null;
+              connectPushChannel();
+            }, backoffMs);
+          }
+        }
+      });
+
+    activePushChannel = channel;
+  };
+
+  // 2. Non-overlapping 1s Ball Event & 2s Live Odds sync via shared-cache proxy when match is live
+  const scheduleBallPoll = (delayMs = 1_000) => {
+    if (closed || !isLiveMatch) return;
+    if (ballTimer) clearTimeout(ballTimer);
+    ballTimer = setTimeout(() => {
+      void syncBallEventOnce();
+    }, delayMs);
+  };
+
+  const scheduleOddsPoll = (delayMs = 2_000) => {
+    if (closed || !isLiveMatch) return;
+    if (oddsTimer) clearTimeout(oddsTimer);
+    oddsTimer = setTimeout(() => {
+      void syncOddsOnce();
+    }, delayMs);
+  };
+
   const syncBallEventOnce = async () => {
-    if (!canPollNow()) return;
+    if (closed || !isLiveMatch) return;
+    if (!canPollNow() || ballInFlight) {
+      scheduleBallPoll(1_000);
+      return;
+    }
+    ballInFlight = true;
     try {
       const res = await getMatchBallEvent(matchId);
       if (!closed && res?.ball_event && res.ball_event !== lastBallEvent) {
@@ -122,11 +179,19 @@ export function subscribeToMatchLiveStream(
       }
     } catch {
       // Ignore transient ball-event errors
+    } finally {
+      ballInFlight = false;
+      scheduleBallPoll(1_000);
     }
   };
 
   const syncOddsOnce = async () => {
-    if (!canPollNow()) return;
+    if (closed || !isLiveMatch) return;
+    if (!canPollNow() || oddsInFlight) {
+      scheduleOddsPoll(2_000);
+      return;
+    }
+    oddsInFlight = true;
     try {
       const odds = await getMatchOdds(matchId);
       if (!closed && odds) {
@@ -134,23 +199,31 @@ export function subscribeToMatchLiveStream(
       }
     } catch {
       // Ignore transient odds errors
+    } finally {
+      oddsInFlight = false;
+      scheduleOddsPoll(2_000);
     }
   };
 
-  const handleVisibilityChange = () => {
+  const handleResume = () => {
     if (canPollNow()) {
+      connectPushChannel();
       void syncBallEventOnce();
+      void syncOddsOnce();
+      handlers.onReconnect?.();
     }
   };
 
   if (isLiveMatch) {
     notifyTransport('live-poll');
+    connectPushChannel();
     void syncBallEventOnce();
     void syncOddsOnce();
-    ballTimer = setInterval(syncBallEventOnce, 8000);
-    oddsTimer = setInterval(syncOddsOnce, 10000);
     if (typeof document !== 'undefined') {
-      document.addEventListener('visibilitychange', handleVisibilityChange);
+      document.addEventListener('visibilitychange', handleResume);
+    }
+    if (typeof window !== 'undefined') {
+      window.addEventListener('online', handleResume);
     }
   } else {
     notifyTransport('idle');
@@ -160,14 +233,85 @@ export function subscribeToMatchLiveStream(
     getTransport: () => transport,
     unsubscribe: () => {
       closed = true;
-      if (ballTimer) clearInterval(ballTimer);
-      if (oddsTimer) clearInterval(oddsTimer);
+      if (ballTimer) clearTimeout(ballTimer);
+      if (oddsTimer) clearTimeout(oddsTimer);
+      if (reconnectTimer) clearTimeout(reconnectTimer);
       if (typeof document !== 'undefined') {
-        document.removeEventListener('visibilitychange', handleVisibilityChange);
+        document.removeEventListener('visibilitychange', handleResume);
       }
-      if (pushChannel) {
-        void supabase.removeChannel(pushChannel);
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('online', handleResume);
+      }
+      if (activePushChannel) {
+        void supabase.removeChannel(activePushChannel);
       }
     },
+  };
+}
+
+/**
+ * Subscribe to real-time live match list updates pushed from server over Supabase Realtime
+ * with automatic reconnection on disconnect.
+ */
+export function subscribeToLiveMatchesStream(
+  onItemsUpdate: (items: any[]) => void,
+  onReconnect?: () => void
+): () => void {
+  let closed = false;
+  let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  let reconnectAttempt = 0;
+  let wasDisconnected = false;
+  let activeChannel: ReturnType<typeof supabase.channel> | null = null;
+
+  const connect = () => {
+    if (closed) return;
+    if (activeChannel) {
+      void supabase.removeChannel(activeChannel);
+      activeChannel = null;
+    }
+    const ch = supabase
+      .channel('entitysport_live_matches')
+      .on('broadcast', { event: 'live_list_update' }, (msg) => {
+        if (closed) return;
+        const payload = msg?.payload;
+        const items = Array.isArray(payload?.items)
+          ? payload.items
+          : Array.isArray(payload?.response?.items)
+            ? payload.response.items
+            : null;
+        if (items && items.length > 0) {
+          onItemsUpdate(items);
+        }
+      })
+      .subscribe((status) => {
+        if (closed) return;
+        if (status === 'SUBSCRIBED') {
+          const recovered = wasDisconnected;
+          wasDisconnected = false;
+          reconnectAttempt = 0;
+          if (recovered) onReconnect?.();
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          wasDisconnected = true;
+          if (!reconnectTimer) {
+            const backoffMs = Math.min(8_000, 1_000 * Math.pow(2, reconnectAttempt));
+            reconnectAttempt += 1;
+            reconnectTimer = setTimeout(() => {
+              reconnectTimer = null;
+              connect();
+            }, backoffMs);
+          }
+        }
+      });
+    activeChannel = ch;
+  };
+
+  connect();
+
+  return () => {
+    closed = true;
+    if (reconnectTimer) clearTimeout(reconnectTimer);
+    if (activeChannel) {
+      void supabase.removeChannel(activeChannel);
+    }
   };
 }

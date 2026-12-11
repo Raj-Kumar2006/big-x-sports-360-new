@@ -92,6 +92,8 @@ function readPersistentCache<T>(storageKey: string): ProxyCacheEntry<T> | null {
   return null;
 }
 
+const lastPersistedWriteAt = new Map<string, number>();
+
 function writePersistentCache<T>(
   storageKey: string,
   data: T,
@@ -99,31 +101,54 @@ function writePersistentCache<T>(
   cachedAt: number,
   isStale = false
 ): void {
-  if (ttlMs <= 0) return;
+  const effectiveTtl = ttlMs > 0 ? ttlMs : 0;
   const entry: ProxyCacheEntry<T> = {
     data,
-    expiry: Date.now() + ttlMs,
+    expiry: Date.now() + effectiveTtl,
     cachedAt,
     isStale,
   };
-  cache.set(storageKey, entry);
-  staleCache.set(storageKey, { data, cachedAt });
-
-  try {
-    const serialized = JSON.stringify(entry);
-    // Only persist reasonably sized payloads (< 350 KB)
-    if (serialized.length < 350_000) {
-      localStorage.setItem(storageKey, serialized);
-    }
-  } catch {
-    // Ignore localStorage quota exceeded cleanly
+  if (effectiveTtl > 0) {
+    cache.set(storageKey, entry);
   }
+  staleCache.set(storageKey, { data, cachedAt });
 
   try {
     broadcastChannel?.postMessage({ key: storageKey, entry });
   } catch {
     // Ignore channel errors
   }
+
+  // Throttle localStorage JSON serialization on fast live feeds (<= 5s TTL) so UI thread stays < 5ms
+  const now = Date.now();
+  const prevPersist = lastPersistedWriteAt.get(storageKey) || 0;
+  if (effectiveTtl <= 5_000 && now - prevPersist < 30_000) {
+    return;
+  }
+  lastPersistedWriteAt.set(storageKey, now);
+
+  const persistTask = () => {
+    try {
+      const serialized = JSON.stringify(entry);
+      if (serialized.length < 350_000) {
+        localStorage.setItem(storageKey, serialized);
+      }
+    } catch {
+      // Ignore localStorage quota exceeded cleanly
+    }
+  };
+
+  if (effectiveTtl <= 5_000 && typeof setTimeout !== 'undefined') {
+    setTimeout(persistTask, 0);
+  } else {
+    persistTask();
+  }
+}
+
+export function invalidateLiveMatchCache(matchId: number | string): void {
+  cache.delete(buildPersistKey(`/matches/${matchId}/info`, {}));
+  cache.delete(buildPersistKey(`/matches/${matchId}/live`, {}));
+  cache.delete(buildPersistKey(`/matches/${matchId}/ballevent`, {}));
 }
 
 class EntitySportHttpError extends Error {
@@ -213,8 +238,10 @@ async function fetchFromEntitySport<T>(
     }
   }
 
-  // Deduplicate simultaneous calls for the same endpoint & params
-  const pending = inFlight.get(storageKey);
+  // Deduplicate simultaneous calls for the same endpoint & params (keep bypass isolated from stale flights)
+  const bypass = cacheTtlMs <= 0;
+  const flightKey = bypass ? `${storageKey}::bypass` : storageKey;
+  const pending = inFlight.get(flightKey);
   if (pending) {
     return pending as Promise<T>;
   }
@@ -223,7 +250,7 @@ async function fetchFromEntitySport<T>(
     let lastError: unknown;
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        const env = await invokeCricketProxy<T>(endpoint, params, cacheTtlMs <= 0);
+        const env = await invokeCricketProxy<T>(endpoint, params, bypass);
         const result = env.data as T;
         clientConsecutiveErrors = 0;
         const effectiveTtl = resolveDynamicTtl ? resolveDynamicTtl(result) : cacheTtlMs;
@@ -234,7 +261,7 @@ async function fetchFromEntitySport<T>(
             : effectiveTtl;
         const boundedTtl =
           effectiveTtl > 0 && effectiveTtl <= 60_000
-            ? Math.max(1_000, Math.min(effectiveTtl, serverRemainingMs))
+            ? Math.max(0, Math.min(effectiveTtl, serverRemainingMs))
             : effectiveTtl;
         lastSuccessfulSyncAt = syncedAt;
         lastSyncWasStale = Boolean(env.isStale);
@@ -254,7 +281,7 @@ async function fetchFromEntitySport<T>(
           clientCircuitOpenUntil = Date.now() + 45_000;
         }
         if (attempt === 0) {
-          await new Promise((r) => setTimeout(r, 400));
+          await new Promise((r) => setTimeout(r, cacheTtlMs <= 5_000 ? 100 : 350));
         }
       }
     }
@@ -268,10 +295,10 @@ async function fetchFromEntitySport<T>(
     }
     throw lastError;
   })().finally(() => {
-    inFlight.delete(storageKey);
+    inFlight.delete(flightKey);
   });
 
-  inFlight.set(storageKey, requestPromise);
+  inFlight.set(flightKey, requestPromise);
   return requestPromise;
 }
 
@@ -279,14 +306,14 @@ async function fetchFromEntitySport<T>(
 // API METHODS (Section 9 Aligned Cache Intervals)
 // ============================================================
 
-export async function getLiveMatches() {
+export async function getLiveMatches(bypassCache = false) {
   return fetchFromEntitySport<{ items: any[] }>(
     '/matches',
     {
       status: '3', // live
       per_page: '20',
     },
-    8_000 // 8s cache for fast live score updates
+    bypassCache ? 0 : 900 // <1s client cache aligned with 1s Edge cache
   );
 }
 
@@ -371,21 +398,21 @@ export async function getFullMatchData(matchId: number, bypassCache: boolean = f
     data = await fetchFromEntitySport<any>(
       `/matches/${matchId}/info`,
       {},
-      bypassCache ? 0 : 8_000,
+      bypassCache ? 0 : 900,
       (res) => {
         const status = Number(res?.match_info?.status ?? res?.status);
         // Completed/cancelled match info won't change — cache for 24h
         if (status === 2 || status === 4) return 86_400_000;
         // Upcoming match — cache 15 minutes
         if (status === 1) return 900_000;
-        return 8_000;
+        return 900;
       }
     );
   } catch {
     // Fallback to scorecard and live endpoints if info fails
     const [scRes, liveRes] = await Promise.allSettled([
-      fetchFromEntitySport<any>(`/matches/${matchId}/scorecard`, {}, bypassCache ? 0 : 5000),
-      fetchFromEntitySport<any>(`/matches/${matchId}/live`, {}, bypassCache ? 0 : 3000),
+      fetchFromEntitySport<any>(`/matches/${matchId}/scorecard`, {}, bypassCache ? 0 : 900),
+      fetchFromEntitySport<any>(`/matches/${matchId}/live`, {}, bypassCache ? 0 : 900),
     ]);
     const sc = scRes.status === 'fulfilled' ? scRes.value : null;
     const lv = liveRes.status === 'fulfilled' ? liveRes.value : null;
@@ -403,6 +430,19 @@ export async function getFullMatchData(matchId: number, bypassCache: boolean = f
   if (!data) {
     throw new Error('Match details not found or currently unavailable from API.');
   }
+
+  return normalizeFullMatchPayload(data);
+}
+
+export async function getMatchLiveSnapshot(matchId: number | string, bypassCache = false): Promise<any> {
+  return fetchFromEntitySport<any>(
+    `/matches/${matchId}/live`,
+    {},
+    bypassCache ? 0 : 900
+  );
+}
+
+export function normalizeFullMatchPayload(data: any): FullMatchData {
 
   const matchInfo = data.match_info || data;
   const scorecard = data.scorecard ? { innings: data.scorecard.innings || [] } : { innings: [] };
@@ -708,7 +748,7 @@ export async function getMatchInningsCommentary(
   return fetchFromEntitySport<MatchInningsCommentaryResponse>(
     `/matches/${matchId}/innings/${inningNumber}/commentary`,
     {},
-    10_000
+    2_000
   );
 }
 
@@ -716,7 +756,7 @@ export async function getMatchBallEvent(matchId: number | string): Promise<Match
   return fetchFromEntitySport<MatchBallEventResponse>(
     `/matches/${matchId}/ballevent`,
     {},
-    6_000 // 6s cache for fast ball events
+    800 // Sub-second client TTL aligned with 1s server Edge cache
   );
 }
 
@@ -725,7 +765,7 @@ export async function getMatchBallEvent(matchId: number | string): Promise<Match
 // ============================================================
 
 export async function getMatchOdds(matchId: number | string): Promise<MatchOddsResponse> {
-  return fetchFromEntitySport<MatchOddsResponse>(`/matches/${matchId}/odds`, {}, 8_000);
+  return fetchFromEntitySport<MatchOddsResponse>(`/matches/${matchId}/odds`, {}, 1_500);
 }
 
 export async function getMultipleMatchOdds(
@@ -738,7 +778,7 @@ export async function getMultipleMatchOdds(
     const res = await fetchFromEntitySport<Record<string, MatchOddsResponse>>(
       '/matchesmultiodds',
       { match_id: cleanIds.join(',') },
-      8_000
+      1_500
     );
     if (res && typeof res === 'object') {
       return res;

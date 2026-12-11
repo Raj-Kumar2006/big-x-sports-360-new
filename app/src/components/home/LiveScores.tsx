@@ -2,6 +2,7 @@ import { useState, useRef, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { getAllMatches, getLiveMatches, getMultipleMatchOdds, getLastSyncStatus } from '../../services/cricketApi';
+import { subscribeToLiveMatchesStream } from '../../services/liveStreamService';
 import TeamFlag from '../common/TeamFlag';
 import AllFixturesModal from '../common/AllFixturesModal';
 
@@ -331,6 +332,50 @@ export default function LiveScores() {
       }
     };
 
+    const mergeLiveItems = (items: any[]) => {
+      const liveMapped = mapApiMatches(items);
+      hasLiveMatches = liveMapped.length > 0;
+      const liveById = new Map(liveMapped.map((m) => [m.match_id, m]));
+      setMatches((prev) => {
+        let changed = false;
+        const updated = prev.map((item) => {
+          const fresh = liveById.get(item.match_id);
+          if (!fresh) return item;
+          if (
+            item.status === fresh.status &&
+            item.teama?.scores_full === fresh.teama?.scores_full &&
+            item.teamb?.scores_full === fresh.teamb?.scores_full &&
+            item.status_subtext === fresh.status_subtext &&
+            item.result_text === fresh.result_text
+          ) {
+            return item;
+          }
+          changed = true;
+          return fresh;
+        });
+        liveMapped.forEach((lm) => {
+          if (!updated.some((u) => u.match_id === lm.match_id)) {
+            changed = true;
+            updated.unshift(lm);
+          }
+        });
+        return changed ? updated : prev;
+      });
+      setSyncInfo(getLastSyncStatus());
+      syncLiveOdds(liveMapped, true);
+    };
+
+    let pollTimer: ReturnType<typeof setTimeout> | null = null;
+    let pollInFlight = false;
+
+    const scheduleNextLivePoll = (delayMs = 1000) => {
+      if (cancelled) return;
+      if (pollTimer) clearTimeout(pollTimer);
+      pollTimer = setTimeout(() => {
+        void refreshLiveOnly();
+      }, delayMs);
+    };
+
     const fetchInitialMatches = async () => {
       try {
         const res = await getAllMatches();
@@ -341,7 +386,7 @@ export default function LiveScores() {
           hasLiveMatches = mappedApi.some((m) => m.is_live);
           setMatches(mappedApi);
           setSyncInfo(getLastSyncStatus());
-          syncLiveOdds(mappedApi);
+          syncLiveOdds(mappedApi, true);
         } else {
           setMatches((prev) => (prev.length > 0 ? prev : []));
         }
@@ -351,59 +396,69 @@ export default function LiveScores() {
         }
       } finally {
         if (!cancelled) setLoading(false);
+        scheduleNextLivePoll(1000);
       }
     };
 
-    const refreshLiveOnly = async () => {
+    const refreshLiveOnly = async (bypassCache = false) => {
       if (
         cancelled ||
         !hasLiveMatches ||
+        pollInFlight ||
         (typeof document !== 'undefined' && document.hidden) ||
         (typeof navigator !== 'undefined' && navigator.onLine === false)
       ) {
         setSyncInfo(getLastSyncStatus());
+        scheduleNextLivePoll(1000);
         return;
       }
+      pollInFlight = true;
       try {
-        // Refresh ONLY live matches
-        const liveRes = await getLiveMatches();
-        if (cancelled || !liveRes?.items) return;
-        const liveMapped = mapApiMatches(liveRes.items);
-        hasLiveMatches = liveMapped.length > 0;
-        const liveById = new Map(liveMapped.map((m) => [m.match_id, m]));
-        setMatches((prev) => {
-          const updated = prev.map((item) => liveById.get(item.match_id) || item);
-          liveMapped.forEach((lm) => {
-            if (!updated.some((u) => u.match_id === lm.match_id)) {
-              updated.unshift(lm);
-            }
-          });
-          return updated;
-        });
-        setSyncInfo(getLastSyncStatus());
-        syncLiveOdds(liveMapped, true);
+        // Refresh ONLY live matches with 1s non-overlapping cadence aligned with Edge cache
+        const liveRes = await getLiveMatches(bypassCache);
+        if (!cancelled && liveRes?.items) {
+          mergeLiveItems(liveRes.items);
+        }
       } catch {
         setSyncInfo(getLastSyncStatus());
+      } finally {
+        pollInFlight = false;
+        scheduleNextLivePoll(1000);
       }
     };
 
+    const unsubscribeRealtime = subscribeToLiveMatchesStream(
+      (items) => {
+        if (!cancelled) mergeLiveItems(items);
+      },
+      () => {
+        if (!cancelled) void refreshLiveOnly(true);
+      }
+    );
+
     fetchInitialMatches();
-    const interval = setInterval(refreshLiveOnly, 10000);
-    const onVisibility = () => {
+    const onResume = () => {
       if (typeof document !== 'undefined' && !document.hidden) {
-        void refreshLiveOnly();
+        void refreshLiveOnly(true);
       }
     };
     if (typeof document !== 'undefined') {
-      document.addEventListener('visibilitychange', onVisibility);
+      document.addEventListener('visibilitychange', onResume);
+    }
+    if (typeof window !== 'undefined') {
+      window.addEventListener('online', onResume);
     }
 
     return () => {
       cancelled = true;
       if (oddsDelayTimer) clearTimeout(oddsDelayTimer);
-      clearInterval(interval);
+      if (pollTimer) clearTimeout(pollTimer);
+      unsubscribeRealtime();
       if (typeof document !== 'undefined') {
-        document.removeEventListener('visibilitychange', onVisibility);
+        document.removeEventListener('visibilitychange', onResume);
+      }
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('online', onResume);
       }
     };
   }, []);
