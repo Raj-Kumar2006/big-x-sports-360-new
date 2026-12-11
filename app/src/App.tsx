@@ -7,6 +7,7 @@ import { ToastProvider } from './contexts/ToastContext';
 import Layout from './components/layout/Layout';
 import HomePage from './pages/HomePage';
 import ProtectedRoute from './components/common/ProtectedRoute';
+import RouteSeoManager from './components/common/RouteSeoManager';
 
 // Lazy-loaded Public & Admin Routes (cuts mobile initial JS payload significantly)
 const AdminLayout = lazy(() => import('./components/layout/AdminLayout'));
@@ -46,6 +47,7 @@ export default function App() {
     <ToastProvider>
       <AuthProvider>
         <BrowserRouter>
+          <RouteSeoManager />
           <Suspense fallback={<PageFallback />}>
             <Routes>
               {/* Public Routes */}
