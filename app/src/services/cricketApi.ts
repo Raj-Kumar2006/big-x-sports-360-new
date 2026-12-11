@@ -50,7 +50,7 @@ let clientConsecutiveErrors = 0;
 let lastSuccessfulSyncAt = 0;
 let lastSyncWasStale = false;
 
-const PERSIST_CACHE_PREFIX = 'bx_es_v2_';
+const PERSIST_CACHE_PREFIX = 'bx_es_v3_';
 const RESTRICTED_TTL_MS = 30 * 60 * 1000; // 30 minutes negative cache for 403/restricted APIs
 
 const broadcastChannel =

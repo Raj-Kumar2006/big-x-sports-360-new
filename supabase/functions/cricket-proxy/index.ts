@@ -193,12 +193,16 @@ function validateEndpoint(rawEndpoint: string, rawParams: Record<string, unknown
     if (!ALLOWED_PARAMS.has(k) || v === undefined || v === null) continue;
     const strVal = String(v).trim();
     if (!strVal || strVal.length > 200) continue;
-    if (k === 'paged' || k === 'per_page' || k === 'status') {
+    if (k === 'paged' || k === 'per_page') {
       if (!/^\d{1,4}$/.test(strVal)) continue;
       if (k === 'per_page' && Number(strVal) > 50) {
         sanitizedParams[k] = '50';
         continue;
       }
+    } else if (k === 'status') {
+      if (!/^(?:\d{1,4}|live|fixture|result|upcoming|completed)$/i.test(strVal)) continue;
+      sanitizedParams[k] = strVal.toLowerCase();
+      continue;
     }
     if (k === 'match_id' && !/^\d+(,\d+){0,19}$/.test(strVal)) {
       return { ok: false, message: 'Invalid match_id parameter.' };
