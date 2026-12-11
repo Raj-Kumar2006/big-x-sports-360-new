@@ -228,9 +228,17 @@ async function fetchFromEntitySport<T>(
         clientConsecutiveErrors = 0;
         const effectiveTtl = resolveDynamicTtl ? resolveDynamicTtl(result) : cacheTtlMs;
         const syncedAt = env.cachedAt || Date.now();
+        const serverRemainingMs =
+          typeof env.expiresAt === 'number' && env.expiresAt > Date.now()
+            ? env.expiresAt - Date.now()
+            : effectiveTtl;
+        const boundedTtl =
+          effectiveTtl > 0 && effectiveTtl <= 60_000
+            ? Math.max(1_000, Math.min(effectiveTtl, serverRemainingMs))
+            : effectiveTtl;
         lastSuccessfulSyncAt = syncedAt;
         lastSyncWasStale = Boolean(env.isStale);
-        writePersistentCache(storageKey, result, effectiveTtl, syncedAt, Boolean(env.isStale));
+        writePersistentCache(storageKey, result, boundedTtl, syncedAt, Boolean(env.isStale));
         return result;
       } catch (err) {
         lastError = err;
@@ -278,7 +286,7 @@ export async function getLiveMatches() {
       status: '3', // live
       per_page: '20',
     },
-    20_000 // 20s cache for live scores
+    8_000 // 8s cache for fast live score updates
   );
 }
 
@@ -363,14 +371,14 @@ export async function getFullMatchData(matchId: number, bypassCache: boolean = f
     data = await fetchFromEntitySport<any>(
       `/matches/${matchId}/info`,
       {},
-      bypassCache ? 0 : 30_000,
+      bypassCache ? 0 : 8_000,
       (res) => {
         const status = Number(res?.match_info?.status ?? res?.status);
         // Completed/cancelled match info won't change — cache for 24h
         if (status === 2 || status === 4) return 86_400_000;
         // Upcoming match — cache 15 minutes
         if (status === 1) return 900_000;
-        return 30_000;
+        return 8_000;
       }
     );
   } catch {
@@ -700,7 +708,7 @@ export async function getMatchInningsCommentary(
   return fetchFromEntitySport<MatchInningsCommentaryResponse>(
     `/matches/${matchId}/innings/${inningNumber}/commentary`,
     {},
-    25_000
+    10_000
   );
 }
 
@@ -708,7 +716,7 @@ export async function getMatchBallEvent(matchId: number | string): Promise<Match
   return fetchFromEntitySport<MatchBallEventResponse>(
     `/matches/${matchId}/ballevent`,
     {},
-    15_000 // 15s cache for live ball events
+    6_000 // 6s cache for fast ball events
   );
 }
 
@@ -717,7 +725,7 @@ export async function getMatchBallEvent(matchId: number | string): Promise<Match
 // ============================================================
 
 export async function getMatchOdds(matchId: number | string): Promise<MatchOddsResponse> {
-  return fetchFromEntitySport<MatchOddsResponse>(`/matches/${matchId}/odds`, {}, 20_000);
+  return fetchFromEntitySport<MatchOddsResponse>(`/matches/${matchId}/odds`, {}, 8_000);
 }
 
 export async function getMultipleMatchOdds(
@@ -730,7 +738,7 @@ export async function getMultipleMatchOdds(
     const res = await fetchFromEntitySport<Record<string, MatchOddsResponse>>(
       '/matchesmultiodds',
       { match_id: cleanIds.join(',') },
-      20_000
+      8_000
     );
     if (res && typeof res === 'object') {
       return res;

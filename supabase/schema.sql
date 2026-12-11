@@ -125,11 +125,11 @@ CREATE TABLE IF NOT EXISTS public.cricket_cache_config (
 );
 
 INSERT INTO public.cricket_cache_config (endpoint_group, ttl_seconds, stale_seconds, daily_quota_limit) VALUES
-    ('live_scores', 20, 600, 50000),
-    ('live_commentary', 20, 600, 50000),
-    ('live_scorecard', 30, 900, 50000),
-    ('live_ball_event', 15, 300, 50000),
-    ('live_odds', 20, 300, 50000),
+    ('live_scores', 8, 600, 50000),
+    ('live_commentary', 10, 600, 50000),
+    ('live_scorecard', 8, 900, 50000),
+    ('live_ball_event', 6, 300, 50000),
+    ('live_odds', 8, 300, 50000),
     ('upcoming_matches', 900, 7200, 50000),
     ('completed_matches', 86400, 604800, 50000),
     ('playing_xi', 300, 3600, 50000),

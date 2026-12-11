@@ -161,21 +161,36 @@ export default function MatchDetailPage() {
     }
 
     let active = true;
-    pollTimerRef.current = setInterval(async () => {
+    const syncLiveScorecard = async () => {
+      if (!active) return;
       if (typeof document !== 'undefined' && document.hidden) return;
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
       try {
         const updated = await getFullMatchData(Number(matchId), false);
         if (active) setData(updated);
       } catch {
         // Silent catch for background polling
       }
-    }, 18000);
+    };
+
+    pollTimerRef.current = setInterval(syncLiveScorecard, 8000);
+    const onVisibility = () => {
+      if (typeof document !== 'undefined' && !document.hidden) {
+        void syncLiveScorecard();
+      }
+    };
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', onVisibility);
+    }
 
     return () => {
       active = false;
       if (pollTimerRef.current) {
         clearInterval(pollTimerRef.current);
         pollTimerRef.current = null;
+      }
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', onVisibility);
       }
     };
   }, [matchId, isCurrentlyLive]);
@@ -184,10 +199,26 @@ export default function MatchDetailPage() {
   const matchLiveStatus = data?.match?.status === 3;
   useEffect(() => {
     if (!matchId || !data?.match) return;
+    let active = true;
+    let lastRefreshAt = 0;
+    const triggerFastScoreSync = () => {
+      const now = Date.now();
+      if (!active || now - lastRefreshAt < 4000) return;
+      lastRefreshAt = now;
+      void getFullMatchData(Number(matchId), false)
+        .then((updated) => {
+          if (active) setData(updated);
+        })
+        .catch(() => {});
+    };
+
     const sub = subscribeToMatchLiveStream(matchId, matchLiveStatus, {
       onOddsUpdate: (odds) => setStreamOdds(odds),
+      onBallEvent: () => triggerFastScoreSync(),
+      onPushPayload: () => triggerFastScoreSync(),
     });
     return () => {
+      active = false;
       sub.unsubscribe();
     };
   }, [matchId, matchLiveStatus, Boolean(data?.match)]);

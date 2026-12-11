@@ -147,8 +147,8 @@ export function subscribeToMatchLiveStream(
     notifyTransport('live-poll');
     void syncBallEventOnce();
     void syncOddsOnce();
-    ballTimer = setInterval(syncBallEventOnce, 20000);
-    oddsTimer = setInterval(syncOddsOnce, 25000);
+    ballTimer = setInterval(syncBallEventOnce, 8000);
+    oddsTimer = setInterval(syncOddsOnce, 10000);
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', handleVisibilityChange);
     }

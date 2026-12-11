@@ -37,11 +37,11 @@ interface L1Entry {
 }
 
 const DEFAULT_CONFIG: Record<CacheGroup, CacheConfigEntry> = {
-  live_scores: { ttlSeconds: 20, staleSeconds: 600, dailyQuotaLimit: 50000 },
-  live_commentary: { ttlSeconds: 20, staleSeconds: 600, dailyQuotaLimit: 50000 },
-  live_scorecard: { ttlSeconds: 30, staleSeconds: 900, dailyQuotaLimit: 50000 },
-  live_ball_event: { ttlSeconds: 15, staleSeconds: 300, dailyQuotaLimit: 50000 },
-  live_odds: { ttlSeconds: 20, staleSeconds: 300, dailyQuotaLimit: 50000 },
+  live_scores: { ttlSeconds: 8, staleSeconds: 600, dailyQuotaLimit: 50000 },
+  live_commentary: { ttlSeconds: 10, staleSeconds: 600, dailyQuotaLimit: 50000 },
+  live_scorecard: { ttlSeconds: 8, staleSeconds: 900, dailyQuotaLimit: 50000 },
+  live_ball_event: { ttlSeconds: 6, staleSeconds: 300, dailyQuotaLimit: 50000 },
+  live_odds: { ttlSeconds: 8, staleSeconds: 300, dailyQuotaLimit: 50000 },
   upcoming_matches: { ttlSeconds: 900, staleSeconds: 7200, dailyQuotaLimit: 50000 },
   completed_matches: { ttlSeconds: 86400, staleSeconds: 604800, dailyQuotaLimit: 50000 },
   playing_xi: { ttlSeconds: 300, staleSeconds: 3600, dailyQuotaLimit: 50000 },

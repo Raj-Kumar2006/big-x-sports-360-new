@@ -388,12 +388,23 @@ export default function LiveScores() {
     };
 
     fetchInitialMatches();
-    const interval = setInterval(refreshLiveOnly, 45000);
+    const interval = setInterval(refreshLiveOnly, 10000);
+    const onVisibility = () => {
+      if (typeof document !== 'undefined' && !document.hidden) {
+        void refreshLiveOnly();
+      }
+    };
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', onVisibility);
+    }
 
     return () => {
       cancelled = true;
       if (oddsDelayTimer) clearTimeout(oddsDelayTimer);
       clearInterval(interval);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', onVisibility);
+      }
     };
   }, []);
 
