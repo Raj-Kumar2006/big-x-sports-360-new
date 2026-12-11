@@ -65,10 +65,14 @@ function normalizeNewestFirst(items?: CommentaryItem[] | null): CommentaryItem[]
   // Find first and last items with valid numeric over/ball to detect API order reliably
   const first = items.find((i) => i.over !== undefined) || items[0];
   const last = [...items].reverse().find((i) => i.over !== undefined) || items[items.length - 1];
-  const firstVal = Number(first.over || 0) * 10 + Number(first.ball || 0);
-  const lastVal = Number(last.over || 0) * 10 + Number(last.ball || 0);
+  const firstVal = Number(first.over || 0) * 100 + Number(first.ball || 0);
+  const lastVal = Number(last.over || 0) * 100 + Number(last.ball || 0);
 
-  return firstVal <= lastVal ? [...items].reverse() : [...items];
+  const isOldestFirst =
+    firstVal < lastVal ||
+    (firstVal === lastVal && Number(first.event_id || 0) < Number(last.event_id || 0));
+
+  return isOldestFirst ? [...items].reverse() : [...items];
 }
 
 export default function MatchDetailPage() {
@@ -271,10 +275,17 @@ export default function MatchDetailPage() {
     [data?.live?.commentaries]
   );
 
-  const recentBallsChrono = useMemo(
-    () => liveLatestCommentaries.filter(isRealDelivery).slice(0, 6).reverse(),
-    [liveLatestCommentaries]
-  );
+  // Show ONLY the current (latest) over's deliveries in chronological order — never mix in previous over balls
+  const currentOverBallsChrono = useMemo(() => {
+    const latestDelivery = liveLatestCommentaries.find(isRealDelivery);
+    if (!latestDelivery || latestDelivery.over === undefined || latestDelivery.over === null) {
+      return [];
+    }
+    const targetOver = String(latestDelivery.over);
+    return liveLatestCommentaries
+      .filter((c) => isRealDelivery(c) && String(c.over) === targetOver)
+      .reverse();
+  }, [liveLatestCommentaries]);
 
   const allCommentaries: CommentaryItem[] =
     selectedCommInning && inningCommentaries !== null
@@ -787,27 +798,21 @@ export default function MatchDetailPage() {
                 </div>
               </div>
 
-              {/* Sleek Broadcast Recent 6 Balls Over-Grouped Strip */}
-              {recentBallsChrono.length > 0 && (() => {
-                const recentRuns = recentBallsChrono.reduce(
+              {/* Sleek Broadcast Current Over Balls Strip (Current Over Only — No Previous Over Balls) */}
+              {currentOverBallsChrono.length > 0 && (() => {
+                const overRuns = currentOverBallsChrono.reduce(
                   (sum, b) => sum + Number(b.run || 0),
                   0
                 );
-                const recentWickets = recentBallsChrono.filter(isWicketEvent).length;
+                const overWickets = currentOverBallsChrono.filter(isWicketEvent).length;
 
-                // Group the 6 balls cleanly by over number
-                const overGroups: Array<{ over: string; balls: CommentaryItem[] }> = [];
-                recentBallsChrono.forEach((b) => {
-                  const ov = String(b.over ?? '');
-                  const lastGrp = overGroups[overGroups.length - 1];
-                  if (lastGrp && lastGrp.over === ov) {
-                    lastGrp.balls.push(b);
-                  } else {
-                    overGroups.push({ over: ov, balls: [b] });
-                  }
-                });
+                // EntitySport delivery `over` is completed-overs (0-indexed: 0.1..0.6 = Over 1, 98.1..98.6 = Over 99)
+                const rawOverNum = Number(currentOverBallsChrono[0]?.over);
+                const displayOverNumber = Number.isFinite(rawOverNum)
+                  ? rawOverNum + 1
+                  : currentOverBallsChrono[0]?.over;
 
-                const latestComm = recentBallsChrono[recentBallsChrono.length - 1];
+                const latestComm = currentOverBallsChrono[currentOverBallsChrono.length - 1];
 
                 return (
                   <div className="px-3.5 sm:px-5 py-3 bg-gradient-to-r from-slate-50 via-white to-slate-50 border-t border-gray-100 space-y-2">
@@ -815,81 +820,74 @@ export default function MatchDetailPage() {
                       <div className="flex items-center gap-2 shrink-0">
                         <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-gray-800 uppercase tracking-[0.06em]">
                           <span className="w-1.5 h-1.5 rounded-full bg-red-600 animate-pulse" />
-                          Recent
+                          This Over
                         </span>
                         <span className="px-2 py-0.5 rounded-full bg-slate-100 border border-slate-200/80 text-[10.5px] font-bold text-slate-700 font-numeric">
-                          {recentRuns} {recentRuns === 1 ? 'Run' : 'Runs'}
-                          {recentWickets > 0 ? ` • ${recentWickets} Wkt` : ''}
+                          {overRuns} {overRuns === 1 ? 'Run' : 'Runs'}
+                          {overWickets > 0 ? ` • ${overWickets} Wkt` : ''}
                         </span>
                       </div>
 
                       <div className="flex items-center gap-2 overflow-x-auto scrollbar-hide py-1 px-1">
-                        {overGroups.map((grp, gIdx) => (
-                          <div
-                            key={`${grp.over}_${gIdx}`}
-                            className="inline-flex items-center gap-1.5 bg-white border border-gray-200/90 rounded-full pl-2.5 pr-1.5 py-1 shadow-2xs shrink-0"
-                          >
-                            <span className="text-[10px] font-extrabold text-gray-400 uppercase tracking-wider font-numeric pr-1 border-r border-gray-200">
-                              Ov {grp.over}
-                            </span>
+                        <div className="inline-flex items-center gap-1.5 bg-white border border-gray-200/90 rounded-full pl-2.5 pr-1.5 py-1 shadow-2xs shrink-0">
+                          <span className="text-[10px] font-extrabold text-gray-400 uppercase tracking-wider font-numeric pr-1 border-r border-gray-200">
+                            Ov {displayOverNumber}
+                          </span>
 
-                            <div className="flex items-center gap-1">
-                              {grp.balls.map((c, bIdx) => {
-                                const isLatestBall =
-                                  gIdx === overGroups.length - 1 &&
-                                  bIdx === grp.balls.length - 1;
-                                const isWicket = isWicketEvent(c);
-                                const isSix = c.six || c.run === 6;
-                                const isFour = c.four || c.run === 4;
-                                const runValue = c.run !== undefined && c.run !== null ? c.run : 0;
-                                const isWide = Number(c.wide_run || 0) > 0;
-                                const isNoBall = Number(c.noball_run || 0) > 0;
-                                const isBye = Number(c.bye_run || 0) > 0;
-                                const isLegBye = Number(c.legbye_run || 0) > 0;
-                                const isExtra = isWide || isNoBall || isBye || isLegBye;
-                                const isDot =
-                                  !isWicket && !isExtra && (runValue === 0 || String(runValue) === '0');
+                          <div className="flex items-center gap-1">
+                            {currentOverBallsChrono.map((c, bIdx) => {
+                              const isLatestBall = bIdx === currentOverBallsChrono.length - 1;
+                              const isWicket = isWicketEvent(c);
+                              const isSix = c.six || c.run === 6;
+                              const isFour = c.four || c.run === 4;
+                              const runValue = c.run !== undefined && c.run !== null ? c.run : 0;
+                              const isWide = Number(c.wide_run || 0) > 0;
+                              const isNoBall = Number(c.noball_run || 0) > 0;
+                              const isBye = Number(c.bye_run || 0) > 0;
+                              const isLegBye = Number(c.legbye_run || 0) > 0;
+                              const isExtra = isWide || isNoBall || isBye || isLegBye;
+                              const isDot =
+                                !isWicket && !isExtra && (runValue === 0 || String(runValue) === '0');
 
-                                const badgeLabel = isWicket
-                                  ? 'W'
-                                  : isWide
-                                    ? `${Number(runValue) > 1 ? runValue : ''}wd`
-                                    : isNoBall
-                                      ? `${Number(runValue) > 1 ? runValue : ''}nb`
-                                      : isLegBye
-                                        ? `${runValue}lb`
-                                        : isBye
-                                          ? `${runValue}b`
-                                          : isDot
-                                            ? '•'
-                                            : runValue;
-
-                                const ballClass = isWicket
-                                  ? 'bg-red-600 text-white shadow-xs'
-                                  : isSix
-                                    ? 'bg-violet-600 text-white shadow-xs'
-                                    : isFour
-                                      ? 'bg-emerald-600 text-white shadow-xs'
-                                      : isExtra
-                                        ? 'bg-amber-100 text-amber-800 border border-amber-300/80'
+                              const badgeLabel = isWicket
+                                ? 'W'
+                                : isWide
+                                  ? `${Number(runValue) > 1 ? runValue : ''}wd`
+                                  : isNoBall
+                                    ? `${Number(runValue) > 1 ? runValue : ''}nb`
+                                    : isLegBye
+                                      ? `${runValue}lb`
+                                      : isBye
+                                        ? `${runValue}b`
                                         : isDot
-                                          ? 'bg-slate-100 text-slate-500'
-                                          : 'bg-slate-800 text-white';
+                                          ? '•'
+                                          : runValue;
 
-                                return (
-                                  <span
-                                    key={c.event_id || `${c.over}_${c.ball}_${bIdx}`}
-                                    title={`Over ${c.over}.${c.ball}: ${c.commentary || ''}`}
-                                    className={`min-w-[24px] h-6 px-1 rounded-full inline-flex items-center justify-center text-[10.5px] font-extrabold font-numeric ${ballClass} ${isLatestBall ? 'outline-2 outline-offset-1 outline-red-500/70' : ''
-                                      }`}
-                                  >
-                                    {badgeLabel}
-                                  </span>
-                                );
-                              })}
-                            </div>
+                              const ballClass = isWicket
+                                ? 'bg-red-600 text-white shadow-xs'
+                                : isSix
+                                  ? 'bg-violet-600 text-white shadow-xs'
+                                  : isFour
+                                    ? 'bg-emerald-600 text-white shadow-xs'
+                                    : isExtra
+                                      ? 'bg-amber-100 text-amber-800 border border-amber-300/80'
+                                      : isDot
+                                        ? 'bg-slate-100 text-slate-500'
+                                        : 'bg-slate-800 text-white';
+
+                              return (
+                                <span
+                                  key={c.event_id || `${c.over}_${c.ball}_${bIdx}`}
+                                  title={`Over ${c.over}.${c.ball}: ${c.commentary || ''}`}
+                                  className={`min-w-[24px] h-6 px-1 rounded-full inline-flex items-center justify-center text-[10.5px] font-extrabold font-numeric ${ballClass} ${isLatestBall ? 'outline-2 outline-offset-1 outline-red-500/70' : ''
+                                    }`}
+                                >
+                                  {badgeLabel}
+                                </span>
+                              );
+                            })}
                           </div>
-                        ))}
+                        </div>
                       </div>
                     </div>
 
