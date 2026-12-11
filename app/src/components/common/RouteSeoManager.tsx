@@ -2,12 +2,16 @@ import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 
 const SITE_ORIGIN = 'https://bigxsports360.com';
-const GA_ID = (import.meta.env.VITE_GA_MEASUREMENT_ID || '').trim();
+const GA_ID = (import.meta.env.VITE_GA_MEASUREMENT_ID || 'G-638PW4V4F2').trim();
 const VALID_GA_ID = /^G-[A-Z0-9]{6,15}$/i.test(GA_ID) ? GA_ID : '';
 let gaScriptLoaded = false;
 
 function ensureGa4Loaded(measurementId: string) {
   if (!measurementId || gaScriptLoaded || typeof document === 'undefined') return;
+  if (document.querySelector(`script[src*="googletagmanager.com/gtag/js?id=${encodeURIComponent(measurementId)}"]`)) {
+    gaScriptLoaded = true;
+    return;
+  }
   gaScriptLoaded = true;
 
   const w = window as unknown as {
@@ -176,6 +180,7 @@ export default function RouteSeoManager() {
       });
       if (typeof w.gtag === 'function') {
         w.gtag('event', 'page_view', {
+          send_to: VALID_GA_ID,
           page_title: meta.title,
           page_location: canonicalUrl,
           page_path: cleanPath,
