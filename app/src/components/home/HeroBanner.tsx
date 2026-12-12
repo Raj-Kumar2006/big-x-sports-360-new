@@ -22,7 +22,16 @@ export default function HeroBanner() {
   const [current, setCurrent] = useState(0);
   const [loading, setLoading] = useState(() => banners.length === 0);
   const [imgLoaded, setImgLoaded] = useState(false);
+  const [dragOffsetPx, setDragOffsetPx] = useState(0);
+  const [isDragging, setIsDragging] = useState(false);
   const imgRef = useRef<HTMLImageElement | null>(null);
+  const dragStartRef = useRef<{ x: number; y: number; active: boolean; pointerId: number | null }>({
+    x: 0,
+    y: 0,
+    active: false,
+    pointerId: null,
+  });
+  const suppressNextClickRef = useRef(false);
 
   const fetchBanners = useCallback(() => {
     getActiveBanners()
@@ -68,12 +77,12 @@ export default function HeroBanner() {
     setCurrent((prev) => (prev - 1 + total) % total);
   }, [total]);
 
-  // Auto slide progression every 6s
+  // Auto slide progression every 6s (paused while user drags)
   useEffect(() => {
-    if (total <= 1) return;
+    if (total <= 1 || isDragging) return;
     const timer = setInterval(next, 6000);
     return () => clearInterval(timer);
-  }, [next, total]);
+  }, [next, total, current, isDragging]);
 
   // Reset load fade cleanly if slide URL changes, or reveal immediately if cached
   const activeBanner = banners[current];
@@ -114,57 +123,147 @@ export default function HeroBanner() {
   const rawTargetLink = activeBanner?.target_url || '';
   const targetLink = rawTargetLink ? sanitizeHref(rawTargetLink, '') : '';
 
-  const BannerWrapper = targetLink ? 'a' : 'div';
-  const wrapperProps = targetLink
-    ? {
-        href: targetLink,
-        target: targetLink.startsWith('http') ? '_blank' : undefined,
-        rel: targetLink.startsWith('http') ? 'noopener noreferrer' : undefined,
+  const SWIPE_THRESHOLD_PX = 40;
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (total <= 1) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if ((e.target as HTMLElement)?.closest('button')) return;
+
+    suppressNextClickRef.current = false;
+    dragStartRef.current = {
+      x: e.clientX,
+      y: e.clientY,
+      active: true,
+      pointerId: e.pointerId,
+    };
+    setIsDragging(true);
+    setDragOffsetPx(0);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore capture errors on unsupported targets
+    }
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dragStartRef.current;
+    if (!drag.active || drag.pointerId !== e.pointerId) return;
+    const dx = e.clientX - drag.x;
+    const dy = e.clientY - drag.y;
+    // Ignore minor vertical scroll jitter
+    if (Math.abs(dx) < 6 && Math.abs(dy) > Math.abs(dx)) return;
+    if (Math.abs(dx) > 8) {
+      suppressNextClickRef.current = true;
+    }
+    setDragOffsetPx(Math.max(-140, Math.min(140, dx)));
+  };
+
+  const finishDrag = (e: React.PointerEvent<HTMLDivElement>, cancelled = false) => {
+    const drag = dragStartRef.current;
+    if (!drag.active || drag.pointerId !== e.pointerId) return;
+    const dx = e.clientX - drag.x;
+    dragStartRef.current = { x: 0, y: 0, active: false, pointerId: null };
+    setIsDragging(false);
+    setDragOffsetPx(0);
+
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
       }
-    : {};
+    } catch {
+      // Ignore release errors
+    }
+
+    if (!cancelled && Math.abs(dx) >= SWIPE_THRESHOLD_PX) {
+      suppressNextClickRef.current = true;
+      if (dx < 0) {
+        next();
+      } else {
+        prev();
+      }
+    }
+  };
+
+  const slideContent = (
+    <>
+      {!imgLoaded && (imageUrl || mobileImageUrl) && (
+        <div className="absolute inset-0 skeleton pointer-events-none" />
+      )}
+      {imageUrl || mobileImageUrl ? (
+        <picture className="block w-full h-full pointer-events-none">
+          {mobileImageUrl && (
+            <source media="(max-width: 767px)" srcSet={mobileImageUrl} />
+          )}
+          <img
+            ref={imgRef}
+            src={imageUrl || mobileImageUrl}
+            alt="Promotional Banner"
+            width={1480}
+            height={390}
+            draggable={false}
+            fetchPriority="high"
+            loading="eager"
+            decoding="sync"
+            onLoad={() => setImgLoaded(true)}
+            onError={() => setImgLoaded(true)}
+            className={`w-full h-full object-cover transition-opacity duration-300 pointer-events-none ${
+              imgLoaded ? 'opacity-100' : 'opacity-0'
+            } ${
+              hasSeparateMobile
+                ? 'object-center'
+                : 'object-[8%_center] sm:object-[15%_center] md:object-center'
+            } block select-none`}
+          />
+        </picture>
+      ) : (
+        <div className="w-full h-full bg-slate-100 flex items-center justify-center text-slate-400 text-xs sm:text-sm">
+          No banner image uploaded
+        </div>
+      )}
+    </>
+  );
+
+  const slideContainerStyle =
+    dragOffsetPx !== 0 ? { transform: `translate3d(${dragOffsetPx}px, 0, 0)` } : undefined;
+  const slideContainerClass = `relative block w-full h-[165px] sm:h-[215px] md:h-[260px] lg:h-[290px] xl:h-[345px] 2xl:h-[390px] overflow-hidden ${
+    isDragging ? '' : 'transition-transform duration-200 ease-out'
+  } ${targetLink && !isDragging ? 'cursor-pointer' : ''}`;
 
   return (
     <div className="max-w-[1480px] mx-auto px-3 sm:px-5 lg:px-6 mt-2 sm:mt-3.5 select-none">
-      {/* Outer Rounded Hero Banner Card - supports dedicated Desktop + Mobile artworks */}
-      <div className="relative rounded-xl sm:rounded-2xl overflow-hidden shadow-sm hover:shadow-md transition-shadow bg-slate-200/70 group">
-        <BannerWrapper
-          {...wrapperProps}
-          className={`relative block w-full h-[165px] sm:h-[215px] md:h-[260px] lg:h-[290px] xl:h-[345px] 2xl:h-[390px] overflow-hidden ${targetLink ? 'cursor-pointer' : ''}`}
-        >
-          {!imgLoaded && (imageUrl || mobileImageUrl) && (
-            <div className="absolute inset-0 skeleton pointer-events-none" />
-          )}
-          {imageUrl || mobileImageUrl ? (
-            <picture className="block w-full h-full">
-              {mobileImageUrl && (
-                <source media="(max-width: 767px)" srcSet={mobileImageUrl} />
-              )}
-              <img
-                ref={imgRef}
-                src={imageUrl || mobileImageUrl}
-                alt="Promotional Banner"
-                width={1480}
-                height={390}
-                fetchPriority="high"
-                loading="eager"
-                decoding="sync"
-                onLoad={() => setImgLoaded(true)}
-                onError={() => setImgLoaded(true)}
-                className={`w-full h-full object-cover transition-opacity duration-300 ${
-                  imgLoaded ? 'opacity-100' : 'opacity-0'
-                } ${
-                  hasSeparateMobile
-                    ? 'object-center'
-                    : 'object-[8%_center] sm:object-[15%_center] md:object-center'
-                } block select-none`}
-              />
-            </picture>
-          ) : (
-            <div className="w-full h-full bg-slate-100 flex items-center justify-center text-slate-400 text-xs sm:text-sm">
-              No banner image uploaded
-            </div>
-          )}
-        </BannerWrapper>
+      {/* Outer Rounded Hero Banner Card - supports dedicated Desktop + Mobile artworks & touch/mouse swipe */}
+      <div
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={(e) => finishDrag(e, false)}
+        onPointerCancel={(e) => finishDrag(e, true)}
+        className={`relative rounded-xl sm:rounded-2xl overflow-hidden shadow-sm hover:shadow-md transition-shadow bg-slate-200/70 group touch-pan-y ${
+          total > 1 ? (isDragging ? 'cursor-grabbing' : 'cursor-grab') : ''
+        }`}
+      >
+        {targetLink ? (
+          <a
+            href={targetLink}
+            target={targetLink.startsWith('http') ? '_blank' : undefined}
+            rel={targetLink.startsWith('http') ? 'noopener noreferrer' : undefined}
+            draggable={false}
+            onClick={(e) => {
+              if (suppressNextClickRef.current) {
+                e.preventDefault();
+                suppressNextClickRef.current = false;
+              }
+            }}
+            style={slideContainerStyle}
+            className={slideContainerClass}
+          >
+            {slideContent}
+          </a>
+        ) : (
+          <div style={slideContainerStyle} className={slideContainerClass}>
+            {slideContent}
+          </div>
+        )}
 
         {/* Left Circular Navigation Arrow (only if > 1 slide) */}
         {total > 1 && (
