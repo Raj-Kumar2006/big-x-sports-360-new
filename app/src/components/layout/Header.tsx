@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { getAllMatches } from '../../services/cricketApi';
+import { HighlightedStatusText } from '../common/MatchScoreCard';
 import {
   getActiveTournaments,
   getPublishedBlogs,
@@ -388,7 +389,7 @@ export default function Header() {
                     key={m.match_id}
                     type="button"
                     onClick={() => handleSelectMatch(m.match_id)}
-                    className="w-full text-left p-2.5 rounded-xl hover:bg-red-50/60 group transition-all flex items-center justify-between gap-3 cursor-pointer"
+                    className="w-full text-left p-2.5 rounded-md hover:bg-red-50/60 group transition-all flex items-center justify-between gap-3 cursor-pointer"
                   >
                     <div className="min-w-0 flex-1">
                       {/* Competition Title */}
@@ -429,8 +430,8 @@ export default function Header() {
 
                       {/* Match Status Note */}
                       {m.status_note && (
-                        <p className="text-[10px] text-gray-500 mt-1 truncate font-medium">
-                          {m.status_note}
+                        <p className="text-[10px] text-gray-600 mt-1 truncate font-normal">
+                          <HighlightedStatusText text={m.status_note} highlightClassName="font-bold text-gray-900" />
                         </p>
                       )}
                     </div>
@@ -454,7 +455,7 @@ export default function Header() {
                           Result
                         </span>
                       )}
-                      <ChevronRight className="w-4 h-4 text-gray-300 group-hover:text-red-600 transition-transform group-hover:translate-x-0.5" />
+                      <ChevronRight className="w-4 h-4 text-gray-300 group-hover:text-red-600 group-hover:translate-x-0.5" />
                     </div>
                   </button>
                 );
@@ -477,7 +478,7 @@ export default function Header() {
                     key={`${c.label}-${i}`}
                     type="button"
                     onClick={() => handleSelectCategory(c.href)}
-                    className="w-full text-left p-2 rounded-xl hover:bg-gray-100 group transition-all flex items-center justify-between gap-2.5 cursor-pointer"
+                    className="w-full text-left p-2 rounded-md hover:bg-gray-100 group transition-all flex items-center justify-between gap-2.5 cursor-pointer"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <div className="w-7 h-7 rounded-lg bg-red-50 text-red-600 flex items-center justify-center shrink-0 group-hover:bg-red-600 group-hover:text-white transition-colors">
@@ -511,7 +512,7 @@ export default function Header() {
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={() => setIsSearchOpen(false)}
-                  className="p-2 rounded-xl hover:bg-gray-100 group transition-all flex items-center justify-between gap-2 cursor-pointer"
+                  className="p-2 rounded-md hover:bg-gray-100 group transition-all flex items-center justify-between gap-2 cursor-pointer"
                 >
                   <div className="min-w-0 flex-1">
                     <p className="text-xs font-bold text-gray-900 group-hover:text-red-600 transition-colors line-clamp-1">
@@ -542,7 +543,7 @@ export default function Header() {
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={() => setIsSearchOpen(false)}
-                  className="p-2 rounded-xl hover:bg-gray-100 group transition-all flex items-center justify-between gap-2 cursor-pointer"
+                  className="p-2 rounded-md hover:bg-gray-100 group transition-all flex items-center justify-between gap-2 cursor-pointer"
                 >
                   <div className="flex items-center gap-2 min-w-0 flex-1">
                     <div className="w-7 h-7 rounded-lg bg-red-50 text-red-600 flex items-center justify-center shrink-0">
@@ -584,7 +585,7 @@ export default function Header() {
                   width={124}
                   height={40}
                   decoding="async"
-                  className="h-8 sm:h-9 md:h-10 w-auto object-contain transition-transform group-hover:scale-102"
+                  className="h-8 sm:h-9 md:h-10 w-auto object-contain"
                   onError={(e) => {
                     const target = e.currentTarget;
                     target.style.display = 'none';
@@ -690,7 +691,7 @@ export default function Header() {
 
                 {/* Mobile & Desktop Live Results Popover */}
                 {isSearchOpen && (
-                  <div className="fixed inset-x-2.5 top-[64px] sm:inset-x-auto sm:absolute sm:top-full sm:right-0 sm:mt-2 sm:w-[440px] md:w-[480px] bg-white rounded-xl sm:rounded-2xl shadow-2xl border border-gray-200/90 overflow-hidden z-50 animate-in fade-in duration-150 max-h-[75vh] flex flex-col">
+                  <div className="fixed inset-x-2.5 top-[64px] sm:inset-x-auto sm:absolute sm:top-full sm:right-0 sm:mt-2 sm:w-[440px] md:w-[480px] bg-white rounded-md shadow-2xl border border-gray-200/90 overflow-hidden z-50 animate-in fade-in duration-150 max-h-[75vh] flex flex-col">
                     {/* Popover Header */}
                     <div className="px-4 py-2 bg-gray-50/90 border-b border-gray-100 flex items-center justify-between text-xs text-gray-500 font-medium shrink-0">
                       <span>{searchQuery.trim() ? 'Search Results' : 'Search Sports Hub'}</span>
@@ -755,7 +756,7 @@ export default function Header() {
         {/* Slide-over Drawer Panel */}
         <div
           className={cn(
-            'fixed top-0 right-0 bottom-0 w-[285px] sm:w-[320px] max-w-[85vw] bg-[#090e1b] border-l border-slate-800/90 text-slate-100 shadow-2xl flex flex-col z-50 transition-transform duration-300 ease-out',
+            'fixed top-0 right-0 bottom-0 w-[285px] sm:w-[320px] max-w-[85vw] bg-[#090e1b] border-l border-slate-800/90 text-slate-100 shadow-2xl flex flex-col z-50',
             isMobileMenuOpen ? 'translate-x-0' : 'translate-x-full'
           )}
         >
@@ -828,7 +829,7 @@ export default function Header() {
                       </div>
                       <ChevronRight
                         className={cn(
-                          'w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5',
+                          'w-3.5 h-3.5 group-hover:translate-x-0.5',
                           isActive ? 'text-red-400' : 'text-slate-600 group-hover:text-slate-400'
                         )}
                       />

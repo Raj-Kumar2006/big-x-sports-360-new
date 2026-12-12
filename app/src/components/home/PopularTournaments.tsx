@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useMemo } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { getActiveTournaments, getStorageUrl } from '../../services/contentService';
+import CarouselControls, { useHorizontalOverflow } from '../common/CarouselControls';
 import { sanitizeHref } from '../../lib/validation';
 import { cn } from '../../lib/utils';
 import type { Tournament } from '../../types';
@@ -92,6 +92,11 @@ export default function PopularTournaments() {
     );
   }, [allCards, activeCategory]);
 
+  const hasOverflow = useHorizontalOverflow(
+    scrollRef,
+    `${activeCategory}-${filteredCards.length}-${loading}`
+  );
+
   const handleCategoryChange = (category: string) => {
     setActiveCategory(category);
     if (scrollRef.current) {
@@ -113,9 +118,9 @@ export default function PopularTournaments() {
             </p>
           </div>
 
-          {/* Filter Pills / Tabs */}
+          {/* Filter Tabs */}
           {categories.length > 1 && (
-            <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide py-0.5">
+            <div className="inline-flex items-center gap-1 bg-gray-100/90 p-1 rounded-md border border-gray-200/80 overflow-x-auto scrollbar-hide self-start sm:self-auto max-w-full">
               {categories.map((cat) => {
                 const isActive = activeCategory.toLowerCase() === cat.toLowerCase();
                 return (
@@ -124,10 +129,10 @@ export default function PopularTournaments() {
                     type="button"
                     onClick={() => handleCategoryChange(cat)}
                     className={cn(
-                      'px-2.5 py-1 sm:px-3 sm:py-1 rounded-full text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0',
+                      'px-2.5 sm:px-3 py-1 rounded-[4px] text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0',
                       isActive
                         ? 'bg-red-600 text-white shadow-xs'
-                        : 'bg-gray-100 hover:bg-gray-200 text-gray-700 border border-gray-200/80 hover:text-gray-900'
+                        : 'text-gray-600 hover:text-gray-900 hover:bg-white/70'
                     )}
                   >
                     {cat}
@@ -146,14 +151,14 @@ export default function PopularTournaments() {
               {[1, 2, 3, 4, 5, 6].map((i) => (
                 <div
                   key={i}
-                  className="flex-shrink-0 w-[170px] sm:w-[195px] md:w-[210px] aspect-[2.05/1] rounded-xl overflow-hidden border border-gray-200/90 bg-gray-100 shadow-xs animate-pulse"
+                  className="flex-shrink-0 w-[170px] sm:w-[195px] md:w-[210px] aspect-[2.05/1] rounded-md overflow-hidden border border-gray-200/90 bg-gray-100 shadow-xs animate-pulse"
                 >
                   <div className="w-full h-full bg-gradient-to-r from-gray-200 via-gray-100 to-gray-200" />
                 </div>
               ))}
             </div>
           ) : filteredCards.length === 0 ? (
-            <div className="py-6 text-center bg-gray-50 rounded-xl border border-dashed border-gray-200">
+            <div className="py-6 text-center bg-gray-50 rounded-md border border-dashed border-gray-200">
               <p className="text-gray-500 text-xs sm:text-sm">
                 {allCards.length === 0
                   ? 'No tournaments added yet.'
@@ -168,14 +173,14 @@ export default function PopularTournaments() {
               {filteredCards.map((card) => {
                 const isExternal = /^https?:\/\//i.test(card.url);
                 const cardClassName =
-                  'flex-shrink-0 w-[170px] sm:w-[195px] md:w-[210px] aspect-[2.05/1] rounded-xl overflow-hidden shadow-xs hover:shadow-md transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5 border border-gray-200/90 bg-white group block relative';
+                  'flex-shrink-0 w-[170px] sm:w-[195px] md:w-[210px] aspect-[2.05/1] rounded-md overflow-hidden shadow-xs hover:shadow-md transition-shadow duration-200 border border-gray-200/90 bg-white group block relative';
                 const cardImg = (
                   <img
                     src={card.image}
                     alt={card.title}
                     width={210}
                     height={102}
-                    className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                    className="w-full h-full object-cover"
                     loading="lazy"
                     decoding="async"
                   />
@@ -201,38 +206,14 @@ export default function PopularTournaments() {
           )}
         </div>
 
-        {/* Centered View All Action Button & Left/Right Scroll Arrows */}
-        <div className="flex items-center justify-center gap-2 sm:gap-3 mt-3.5 pt-0.5">
-          {filteredCards.length > 0 && (
-            <button
-              type="button"
-              onClick={() => scroll('left')}
-              aria-label="Scroll left"
-              className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-white border border-gray-200 text-gray-700 shadow-2xs hover:bg-gray-50 hover:text-red-600 hover:border-red-300 flex items-center justify-center cursor-pointer transition-[background-color,border-color,color,transform] active:scale-95 shrink-0"
-            >
-              <ChevronLeft className="w-3.5 h-3.5 stroke-[2.5]" />
-            </button>
-          )}
-
-          <Link
-            to="/sports/cricket"
-            className="px-3.5 py-1.5 sm:px-4 sm:py-1.5 rounded-full bg-white hover:bg-red-50/70 border border-gray-200 hover:border-red-300 text-[11px] sm:text-xs font-extrabold text-red-600 hover:text-red-700 inline-flex items-center gap-1.5 transition-[background-color,border-color,color,transform] shadow-2xs active:scale-95 whitespace-nowrap shrink-0"
-          >
-            <span>View All Tournaments</span>
-            <span className="shrink-0">→</span>
-          </Link>
-
-          {filteredCards.length > 0 && (
-            <button
-              type="button"
-              onClick={() => scroll('right')}
-              aria-label="Scroll right"
-              className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-white border border-gray-200 text-gray-700 shadow-2xs hover:bg-gray-50 hover:text-red-600 hover:border-red-300 flex items-center justify-center cursor-pointer transition-[background-color,border-color,color,transform] active:scale-95 shrink-0"
-            >
-              <ChevronRight className="w-3.5 h-3.5 stroke-[2.5]" />
-            </button>
-          )}
-        </div>
+        {/* Centered View All Action Button & Left/Right Scroll Arrows (only when overflowing) */}
+        <CarouselControls
+          hasOverflow={hasOverflow}
+          onPrev={() => scroll('left')}
+          onNext={() => scroll('right')}
+          actionLabel="View All Tournaments"
+          actionTo="/sports/cricket"
+        />
       </div>
     </section>
   );

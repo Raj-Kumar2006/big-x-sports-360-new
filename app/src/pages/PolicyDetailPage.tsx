@@ -1099,7 +1099,7 @@ export default function PolicyDetailPage({ slugOverride }: { slugOverride?: stri
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-start">
           {/* Left Sticky Legal Pages Navigation */}
           <aside className="hidden lg:block lg:col-span-3 sticky top-24">
-            <div className="bg-white rounded-2xl border border-gray-200/80 shadow-2xs p-3.5">
+            <div className="bg-white rounded-md border border-gray-200/80 shadow-2xs p-3.5">
               <div className="px-2 pb-2.5 mb-2 border-b border-gray-100">
                 <span className="text-[11px] font-black uppercase tracking-wider text-gray-900">
                   All Legal &amp; Policy Pages
@@ -1134,7 +1134,7 @@ export default function PolicyDetailPage({ slugOverride }: { slugOverride?: stri
 
           {/* Right Single Clean Document Sheet */}
           <div className="lg:col-span-9 space-y-6">
-            <article className="bg-white rounded-2xl sm:rounded-3xl border border-gray-200/80 shadow-2xs divide-y divide-gray-100">
+            <article className="bg-white rounded-md border border-gray-200/80 shadow-2xs divide-y divide-gray-100">
               {doc.sections.map((section, idx) => (
                 <section key={idx} className="p-6 sm:p-9">
                   <div className="flex items-center gap-3 mb-4">
@@ -1164,7 +1164,7 @@ export default function PolicyDetailPage({ slugOverride }: { slugOverride?: stri
                     )}
 
                     {section.table && (
-                      <div className="overflow-x-auto rounded-xl border border-gray-200 my-4">
+                      <div className="overflow-x-auto rounded-md border border-gray-200 my-4">
                         <table className="w-full text-left border-collapse">
                           <thead>
                             <tr className="bg-[#0f172b] text-white text-[11px] uppercase tracking-wider">
@@ -1222,9 +1222,9 @@ export default function PolicyDetailPage({ slugOverride }: { slugOverride?: stri
             </article>
 
             {/* Clean Support Strip */}
-            <div className="bg-[#0f172b] rounded-2xl p-5 sm:p-6 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4 border border-slate-800">
+            <div className="bg-[#0f172b] rounded-md p-5 sm:p-6 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4 border border-slate-800">
               <div className="flex items-center gap-3.5">
-                <div className="w-10 h-10 rounded-xl bg-red-600/20 border border-red-500/30 text-red-400 flex items-center justify-center shrink-0">
+                <div className="w-10 h-10 rounded-md bg-red-600/20 border border-red-500/30 text-red-400 flex items-center justify-center shrink-0">
                   <Scale className="w-5 h-5" />
                 </div>
                 <div>
@@ -1239,7 +1239,7 @@ export default function PolicyDetailPage({ slugOverride }: { slugOverride?: stri
 
               <a
                 href={`mailto:support@bigxsports360.com?subject=${encodeURIComponent(doc.title)}`}
-                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs sm:text-sm font-extrabold transition-all shrink-0 whitespace-nowrap"
+                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-md bg-red-600 hover:bg-red-700 text-white text-xs sm:text-sm font-extrabold transition-all shrink-0 whitespace-nowrap"
               >
                 <Mail className="w-4 h-4" />
                 <span>support@bigxsports360.com</span>

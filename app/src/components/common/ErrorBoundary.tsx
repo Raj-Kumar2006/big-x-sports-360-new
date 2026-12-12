@@ -28,7 +28,7 @@ export default class ErrorBoundary extends Component<Props, State> {
     if (this.state.hasError) {
       return (
         <div className="min-h-screen bg-[#f8fafc] flex items-center justify-center p-4">
-          <div className="bg-white border border-gray-200 rounded-2xl p-6 sm:p-8 max-w-md w-full text-center shadow-md">
+          <div className="bg-white border border-gray-200 rounded-md p-6 sm:p-8 max-w-md w-full text-center shadow-md">
             <div className="w-14 h-14 bg-red-50 text-red-600 rounded-full flex items-center justify-center mx-auto mb-4 border border-red-100">
               <AlertTriangle className="w-7 h-7" />
             </div>
@@ -39,7 +39,7 @@ export default class ErrorBoundary extends Component<Props, State> {
             <div className="flex items-center justify-center gap-3">
               <a
                 href="/"
-                className="inline-flex items-center gap-2 bg-gray-100 hover:bg-gray-200 text-gray-800 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition cursor-pointer"
+                className="inline-flex items-center gap-2 bg-gray-100 hover:bg-gray-200 text-gray-800 px-4 py-2.5 rounded-md text-xs sm:text-sm font-bold transition cursor-pointer"
               >
                 Back to Matches
               </a>
@@ -49,7 +49,7 @@ export default class ErrorBoundary extends Component<Props, State> {
                   this.setState({ hasError: false, error: null });
                   window.location.reload();
                 }}
-                className="inline-flex items-center gap-2 bg-red-600 hover:bg-red-700 text-white px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition shadow-xs cursor-pointer"
+                className="inline-flex items-center gap-2 bg-red-600 hover:bg-red-700 text-white px-5 py-2.5 rounded-md text-xs sm:text-sm font-bold transition shadow-xs cursor-pointer"
               >
                 <RefreshCw className="w-4 h-4" /> Reload Page
               </button>

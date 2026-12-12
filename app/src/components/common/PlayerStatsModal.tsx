@@ -107,7 +107,7 @@ export default function PlayerStatsModal({
       <div className="fixed inset-0" onClick={onClose} />
 
       {/* Modal Card - Clean White Card with Fixed Height (prevents tab bar jumping on format switch) */}
-      <div className="relative w-full max-w-2xl bg-white border border-gray-200 rounded-2xl shadow-2xl overflow-hidden z-10 flex flex-col h-[86dvh] sm:h-[640px] max-h-[90dvh] text-gray-900">
+      <div className="relative w-full max-w-2xl bg-white border border-gray-200 rounded-md shadow-2xl overflow-hidden z-10 flex flex-col h-[86dvh] sm:h-[640px] max-h-[90dvh] text-gray-900">
         
         {/* ============================================================ */}
         {/* 1. PLAYER HERO HEADER                                        */}
@@ -115,7 +115,7 @@ export default function PlayerStatsModal({
         <div className="p-4 sm:p-6 bg-gradient-to-r from-gray-50 via-slate-50/60 to-white border-b border-gray-200 flex items-start justify-between gap-4 shrink-0">
           <div className="flex items-center gap-4 min-w-0">
             {/* Player Avatar / Monogram */}
-            <div className="w-13 h-13 sm:w-14 sm:h-14 rounded-2xl bg-gradient-to-br from-red-600 to-rose-700 text-white flex items-center justify-center font-black text-xl shadow-sm shrink-0">
+            <div className="w-13 h-13 sm:w-14 sm:h-14 rounded-md bg-gradient-to-br from-red-600 to-rose-700 text-white flex items-center justify-center font-black text-xl shadow-sm shrink-0">
               {player?.title ? (
                 player.title.charAt(0).toUpperCase()
               ) : playerName ? (
@@ -208,7 +208,7 @@ export default function PlayerStatsModal({
           {/* Close button */}
           <button
             onClick={onClose}
-            className="p-2 rounded-xl text-gray-400 hover:text-gray-900 hover:bg-gray-100 transition cursor-pointer shrink-0"
+            className="p-2 rounded-md text-gray-400 hover:text-gray-900 hover:bg-gray-100 transition cursor-pointer shrink-0"
             aria-label="Close"
           >
             <X className="w-5 h-5" />
@@ -219,7 +219,7 @@ export default function PlayerStatsModal({
         {/* 2. FORMAT SWITCHER TABS (Pinned, Wrapped, Zero-Shift)        */}
         {/* ============================================================ */}
         <div className="px-4 sm:px-6 py-2.5 bg-gray-50/90 border-b border-gray-200 shrink-0">
-          <div className="flex flex-wrap gap-1 bg-gray-100 p-1 rounded-xl border border-gray-200/60">
+          <div className="flex flex-wrap gap-1 bg-gray-100 p-1 rounded-md border border-gray-200/60">
             {FORMAT_TABS.map((fmt) => (
               <button
                 key={fmt.key}
@@ -244,26 +244,26 @@ export default function PlayerStatsModal({
           {loading ? (
             <div className="space-y-5 animate-pulse py-4">
               {/* Batting Skeleton */}
-              <div className="border border-gray-200 rounded-xl p-5 space-y-4">
+              <div className="border border-gray-200 rounded-md p-5 space-y-4">
                 <div className="h-4 bg-gray-200 rounded w-1/3" />
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   {[...Array(8)].map((_, i) => (
-                    <div key={i} className="h-16 bg-gray-100 rounded-xl" />
+                    <div key={i} className="h-16 bg-gray-100 rounded-md" />
                   ))}
                 </div>
               </div>
               {/* Bowling Skeleton */}
-              <div className="border border-gray-200 rounded-xl p-5 space-y-4">
+              <div className="border border-gray-200 rounded-md p-5 space-y-4">
                 <div className="h-4 bg-gray-200 rounded w-1/3" />
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   {[...Array(8)].map((_, i) => (
-                    <div key={i} className="h-16 bg-gray-100 rounded-xl" />
+                    <div key={i} className="h-16 bg-gray-100 rounded-md" />
                   ))}
                 </div>
               </div>
             </div>
           ) : !hasBatting && !hasBowling ? (
-            <div className="py-12 text-center bg-gray-50 rounded-2xl border border-gray-200 p-8">
+            <div className="py-12 text-center bg-gray-50 rounded-md border border-gray-200 p-8">
               <Award className="w-10 h-10 text-gray-300 mx-auto mb-2" />
               <h4 className="font-extrabold text-gray-900 text-sm">No {activeFormat.toUpperCase()} Records</h4>
               <p className="text-xs text-gray-500 mt-1 max-w-sm mx-auto">
@@ -274,7 +274,7 @@ export default function PlayerStatsModal({
             <>
               {/* Batting Career Statistics Card */}
               {hasBatting && (
-                <div className="bg-white rounded-2xl border border-gray-200 p-4.5 sm:p-5 shadow-xs">
+                <div className="bg-white rounded-md border border-gray-200 p-4.5 sm:p-5 shadow-xs">
                   <div className="flex items-center gap-2 mb-4 pb-2.5 border-b border-gray-100">
                     <TrendingUp className="w-4 h-4 text-red-600" />
                     <h4 className="font-extrabold text-xs sm:text-sm text-gray-900 uppercase tracking-wider">
@@ -284,7 +284,7 @@ export default function PlayerStatsModal({
 
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3 text-center">
                     {/* Highlight Card: Total Runs */}
-                    <div className="bg-gradient-to-br from-red-50 to-red-100/40 border border-red-200/90 rounded-xl p-2.5 sm:p-3">
+                    <div className="bg-gradient-to-br from-red-50 to-red-100/40 border border-red-200/90 rounded-md p-2.5 sm:p-3">
                       <span className="text-[10px] sm:text-[11px] text-red-700 block uppercase font-bold tracking-wider">
                         Total Runs
                       </span>
@@ -294,7 +294,7 @@ export default function PlayerStatsModal({
                     </div>
 
                     {/* Average */}
-                    <div className="bg-gray-50 border border-gray-200/80 rounded-xl p-2.5 sm:p-3">
+                    <div className="bg-gray-50 border border-gray-200/80 rounded-md p-2.5 sm:p-3">
                       <span className="text-[10px] sm:text-[11px] text-gray-500 block uppercase font-bold tracking-wider">
                         Average
                       </span>
@@ -304,7 +304,7 @@ export default function PlayerStatsModal({
                     </div>
 
                     {/* Strike Rate */}
-                    <div className="bg-gray-50 border border-gray-200/80 rounded-xl p-2.5 sm:p-3">
+                    <div className="bg-gray-50 border border-gray-200/80 rounded-md p-2.5 sm:p-3">
                       <span className="text-[10px] sm:text-[11px] text-gray-500 block uppercase font-bold tracking-wider">
                         Strike Rate
                       </span>
@@ -314,7 +314,7 @@ export default function PlayerStatsModal({
                     </div>
 
                     {/* Highest Score */}
-                    <div className="bg-gray-50 border border-gray-200/80 rounded-xl p-2.5 sm:p-3">
+                    <div className="bg-gray-50 border border-gray-200/80 rounded-md p-2.5 sm:p-3">
                       <span className="text-[10px] sm:text-[11px] text-gray-500 block uppercase font-bold tracking-wider">
                         Highest Score
                       </span>
@@ -324,7 +324,7 @@ export default function PlayerStatsModal({
                     </div>
 
                     {/* Matches */}
-                    <div className="bg-gray-50 border border-gray-200/80 rounded-xl p-2.5 sm:p-3">
+                    <div className="bg-gray-50 border border-gray-200/80 rounded-md p-2.5 sm:p-3">
                       <span className="text-[10px] sm:text-[11px] text-gray-500 block uppercase font-bold tracking-wider">
                         Matches
                       </span>
@@ -334,7 +334,7 @@ export default function PlayerStatsModal({
                     </div>
 
                     {/* Innings */}
-                    <div className="bg-gray-50 border border-gray-200/80 rounded-xl p-2.5 sm:p-3">
+                    <div className="bg-gray-50 border border-gray-200/80 rounded-md p-2.5 sm:p-3">
                       <span className="text-[10px] sm:text-[11px] text-gray-500 block uppercase font-bold tracking-wider">
                         Innings
                       </span>
@@ -344,7 +344,7 @@ export default function PlayerStatsModal({
                     </div>
 
                     {/* 100s / 50s */}
-                    <div className="bg-gray-50 border border-gray-200/80 rounded-xl p-2.5 sm:p-3">
+                    <div className="bg-gray-50 border border-gray-200/80 rounded-md p-2.5 sm:p-3">
                       <span className="text-[10px] sm:text-[11px] text-gray-500 block uppercase font-bold tracking-wider">
                         100s / 50s
                       </span>
@@ -354,7 +354,7 @@ export default function PlayerStatsModal({
                     </div>
 
                     {/* 4s / 6s */}
-                    <div className="bg-gray-50 border border-gray-200/80 rounded-xl p-2.5 sm:p-3">
+                    <div className="bg-gray-50 border border-gray-200/80 rounded-md p-2.5 sm:p-3">
                       <span className="text-[10px] sm:text-[11px] text-gray-500 block uppercase font-bold tracking-wider">
                         4s / 6s
                       </span>
@@ -368,7 +368,7 @@ export default function PlayerStatsModal({
 
               {/* Bowling Career Statistics Card */}
               {hasBowling && (
-                <div className="bg-white rounded-2xl border border-gray-200 p-4.5 sm:p-5 shadow-xs">
+                <div className="bg-white rounded-md border border-gray-200 p-4.5 sm:p-5 shadow-xs">
                   <div className="flex items-center gap-2 mb-4 pb-2.5 border-b border-gray-100">
                     <Target className="w-4 h-4 text-emerald-600" />
                     <h4 className="font-extrabold text-xs sm:text-sm text-gray-900 uppercase tracking-wider">
@@ -378,7 +378,7 @@ export default function PlayerStatsModal({
 
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3 text-center">
                     {/* Highlight Card: Wickets */}
-                    <div className="bg-gradient-to-br from-emerald-50 to-emerald-100/40 border border-emerald-200/90 rounded-xl p-2.5 sm:p-3">
+                    <div className="bg-gradient-to-br from-emerald-50 to-emerald-100/40 border border-emerald-200/90 rounded-md p-2.5 sm:p-3">
                       <span className="text-[10px] sm:text-[11px] text-emerald-700 block uppercase font-bold tracking-wider">
                         Wickets
                       </span>
@@ -388,7 +388,7 @@ export default function PlayerStatsModal({
                     </div>
 
                     {/* Best Bowling */}
-                    <div className="bg-gray-50 border border-gray-200/80 rounded-xl p-2.5 sm:p-3">
+                    <div className="bg-gray-50 border border-gray-200/80 rounded-md p-2.5 sm:p-3">
                       <span className="text-[10px] sm:text-[11px] text-gray-500 block uppercase font-bold tracking-wider">
                         Best Bowling
                       </span>
@@ -398,7 +398,7 @@ export default function PlayerStatsModal({
                     </div>
 
                     {/* Economy */}
-                    <div className="bg-gray-50 border border-gray-200/80 rounded-xl p-2.5 sm:p-3">
+                    <div className="bg-gray-50 border border-gray-200/80 rounded-md p-2.5 sm:p-3">
                       <span className="text-[10px] sm:text-[11px] text-gray-500 block uppercase font-bold tracking-wider">
                         Economy
                       </span>
@@ -408,7 +408,7 @@ export default function PlayerStatsModal({
                     </div>
 
                     {/* Average */}
-                    <div className="bg-gray-50 border border-gray-200/80 rounded-xl p-2.5 sm:p-3">
+                    <div className="bg-gray-50 border border-gray-200/80 rounded-md p-2.5 sm:p-3">
                       <span className="text-[10px] sm:text-[11px] text-gray-500 block uppercase font-bold tracking-wider">
                         Average
                       </span>
@@ -418,7 +418,7 @@ export default function PlayerStatsModal({
                     </div>
 
                     {/* Innings */}
-                    <div className="bg-gray-50 border border-gray-200/80 rounded-xl p-2.5 sm:p-3">
+                    <div className="bg-gray-50 border border-gray-200/80 rounded-md p-2.5 sm:p-3">
                       <span className="text-[10px] sm:text-[11px] text-gray-500 block uppercase font-bold tracking-wider">
                         Innings
                       </span>
@@ -428,7 +428,7 @@ export default function PlayerStatsModal({
                     </div>
 
                     {/* Overs */}
-                    <div className="bg-gray-50 border border-gray-200/80 rounded-xl p-2.5 sm:p-3">
+                    <div className="bg-gray-50 border border-gray-200/80 rounded-md p-2.5 sm:p-3">
                       <span className="text-[10px] sm:text-[11px] text-gray-500 block uppercase font-bold tracking-wider">
                         Overs
                       </span>
@@ -438,7 +438,7 @@ export default function PlayerStatsModal({
                     </div>
 
                     {/* Strike Rate */}
-                    <div className="bg-gray-50 border border-gray-200/80 rounded-xl p-2.5 sm:p-3">
+                    <div className="bg-gray-50 border border-gray-200/80 rounded-md p-2.5 sm:p-3">
                       <span className="text-[10px] sm:text-[11px] text-gray-500 block uppercase font-bold tracking-wider">
                         Strike Rate
                       </span>
@@ -448,7 +448,7 @@ export default function PlayerStatsModal({
                     </div>
 
                     {/* 4w / 5w */}
-                    <div className="bg-gray-50 border border-gray-200/80 rounded-xl p-2.5 sm:p-3">
+                    <div className="bg-gray-50 border border-gray-200/80 rounded-md p-2.5 sm:p-3">
                       <span className="text-[10px] sm:text-[11px] text-gray-500 block uppercase font-bold tracking-wider">
                         4w / 5w
                       </span>
@@ -470,7 +470,7 @@ export default function PlayerStatsModal({
           <span className="font-medium">BIG X SPORTS 360 · Player Career Analytics</span>
           <button
             onClick={onClose}
-            className="px-4 py-1.5 rounded-xl bg-gray-900 text-white font-bold text-xs hover:bg-red-600 transition cursor-pointer shadow-xs"
+            className="px-4 py-1.5 rounded-md bg-gray-900 text-white font-bold text-xs hover:bg-red-600 transition cursor-pointer shadow-xs"
           >
             Close
           </button>

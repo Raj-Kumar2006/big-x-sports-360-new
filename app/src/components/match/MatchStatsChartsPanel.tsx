@@ -44,13 +44,13 @@ export default function MatchStatsChartsPanel({ matchId, innings: scorecardInnin
 
   if (loading) {
     return (
-      <div className="bg-white border border-gray-200 rounded-2xl p-6 space-y-4 animate-pulse">
+      <div className="bg-white border border-gray-200 rounded-md p-6 space-y-4 animate-pulse">
         <div className="h-5 w-48 bg-gray-200 rounded" />
-        <div className="h-44 bg-gray-100 rounded-xl" />
+        <div className="h-44 bg-gray-100 rounded-md" />
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div className="h-20 bg-gray-100 rounded-xl" />
-          <div className="h-20 bg-gray-100 rounded-xl" />
-          <div className="h-20 bg-gray-100 rounded-xl" />
+          <div className="h-20 bg-gray-100 rounded-md" />
+          <div className="h-20 bg-gray-100 rounded-md" />
+          <div className="h-20 bg-gray-100 rounded-md" />
         </div>
       </div>
     );
@@ -58,7 +58,7 @@ export default function MatchStatsChartsPanel({ matchId, innings: scorecardInnin
 
   if (error || !stats) {
     return (
-      <div className="bg-white border border-gray-200 rounded-2xl p-8 text-center text-gray-500">
+      <div className="bg-white border border-gray-200 rounded-md p-8 text-center text-gray-500">
         <AlertCircle className="w-7 h-7 text-gray-400 mx-auto mb-2" />
         <p className="text-sm font-semibold text-gray-700">{error || 'Match statistics are not yet available.'}</p>
       </div>
@@ -76,10 +76,10 @@ export default function MatchStatsChartsPanel({ matchId, innings: scorecardInnin
   return (
     <div className="space-y-4">
       {/* Innings Switcher + Manhattan Bar Chart */}
-      <div className="bg-white border border-gray-200 rounded-2xl p-4 sm:p-6 shadow-xs space-y-4">
+      <div className="bg-white border border-gray-200 rounded-md p-4 sm:p-6 shadow-xs space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-gray-100 pb-3.5">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-red-50 border border-red-100 flex items-center justify-center">
+            <div className="w-8 h-8 rounded-md bg-red-50 border border-red-100 flex items-center justify-center">
               <BarChart3 className="w-4 h-4 text-red-600" />
             </div>
             <div>
@@ -115,7 +115,7 @@ export default function MatchStatsChartsPanel({ matchId, innings: scorecardInnin
         {manhattan.length > 0 ? (
           <div className="space-y-3">
             <div className="overflow-x-auto pb-2">
-              <div className="min-w-[520px] h-48 bg-gray-50/70 border border-gray-200/80 rounded-xl px-4 pt-6 pb-3 flex items-end gap-1.5 sm:gap-2">
+              <div className="min-w-[520px] h-48 bg-gray-50/70 border border-gray-200/80 rounded-md px-4 pt-6 pb-3 flex items-end gap-1.5 sm:gap-2">
                 {manhattan.map((item, idx) => {
                   const runs = Number(item.runs || 0);
                   const heightPct = Math.max(6, Math.round((runs / maxOverRuns) * 100));
@@ -168,7 +168,7 @@ export default function MatchStatsChartsPanel({ matchId, innings: scorecardInnin
             )}
           </div>
         ) : (
-          <div className="py-8 text-center text-xs text-gray-500 bg-gray-50 rounded-xl border border-dashed border-gray-200">
+          <div className="py-8 text-center text-xs text-gray-500 bg-gray-50 rounded-md border border-dashed border-gray-200">
             Over-by-over Manhattan data will populate once play progresses.
           </div>
         )}
@@ -177,7 +177,7 @@ export default function MatchStatsChartsPanel({ matchId, innings: scorecardInnin
       {/* Venue Analytics + Wagon Wheel Row */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         {/* Venue History */}
-        <div className="lg:col-span-6 bg-white border border-gray-200 rounded-2xl p-4 sm:p-5 shadow-xs space-y-3">
+        <div className="lg:col-span-6 bg-white border border-gray-200 rounded-md p-4 sm:p-5 shadow-xs space-y-3">
           <div className="flex items-center gap-2 border-b border-gray-100 pb-3">
             <MapPin className="w-4 h-4 text-red-600" />
             <h4 className="font-extrabold text-sm sm:text-base text-gray-900">Venue Scoring Profile</h4>
@@ -186,7 +186,7 @@ export default function MatchStatsChartsPanel({ matchId, innings: scorecardInnin
           {venueStats ? (
             <div className="space-y-3">
               <div className="grid grid-cols-2 gap-3">
-                <div className="bg-emerald-50/70 border border-emerald-200/70 rounded-xl p-3">
+                <div className="bg-emerald-50/70 border border-emerald-200/70 rounded-md p-3">
                   <span className="text-[10px] font-bold uppercase text-emerald-700 block">Highest Total</span>
                   <span className="text-lg font-black text-gray-900 font-numeric">
                     {venueStats.highest_total?.score || '—'}
@@ -197,7 +197,7 @@ export default function MatchStatsChartsPanel({ matchId, innings: scorecardInnin
                     </span>
                   )}
                 </div>
-                <div className="bg-rose-50/70 border border-rose-200/70 rounded-xl p-3">
+                <div className="bg-rose-50/70 border border-rose-200/70 rounded-md p-3">
                   <span className="text-[10px] font-bold uppercase text-rose-700 block">Lowest Total</span>
                   <span className="text-lg font-black text-gray-900 font-numeric">
                     {venueStats.lowest_total?.score || '—'}
@@ -212,7 +212,7 @@ export default function MatchStatsChartsPanel({ matchId, innings: scorecardInnin
 
               {Array.isArray(venueStats.average_score_for_venue) &&
                 venueStats.average_score_for_venue.length > 0 && (
-                  <div className="divide-y divide-gray-100 border border-gray-200 rounded-xl overflow-hidden text-xs">
+                  <div className="divide-y divide-gray-100 border border-gray-200 rounded-md overflow-hidden text-xs">
                     {venueStats.average_score_for_venue.map((avg, idx) => (
                       <div key={idx} className="px-3.5 py-2.5 flex items-center justify-between bg-gray-50/40">
                         <span className="font-bold text-gray-700">Innings {avg.inningnumber || idx + 1} Avg</span>
@@ -234,7 +234,7 @@ export default function MatchStatsChartsPanel({ matchId, innings: scorecardInnin
         </div>
 
         {/* Wagon Wheel & Shot Breakdown */}
-        <div className="lg:col-span-6 bg-white border border-gray-200 rounded-2xl p-4 sm:p-5 shadow-xs space-y-3">
+        <div className="lg:col-span-6 bg-white border border-gray-200 rounded-md p-4 sm:p-5 shadow-xs space-y-3">
           <div className="flex items-center justify-between border-b border-gray-100 pb-3">
             <div className="flex items-center gap-2">
               <Compass className="w-4 h-4 text-red-600" />
@@ -288,7 +288,7 @@ export default function MatchStatsChartsPanel({ matchId, innings: scorecardInnin
             const batsmen = matchedInning?.batsmen || [];
             if (batsmen.length === 0) {
               return (
-                <div className="py-8 px-4 text-center bg-gray-50 rounded-xl border border-dashed border-gray-200">
+                <div className="py-8 px-4 text-center bg-gray-50 rounded-md border border-dashed border-gray-200">
                   <p className="text-xs font-semibold text-gray-600">
                     Shot coordinate data is not available for this fixture yet.
                   </p>
@@ -329,22 +329,22 @@ export default function MatchStatsChartsPanel({ matchId, innings: scorecardInnin
                 </div>
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
-                  <div className="rounded-xl border border-sky-200/80 bg-sky-50/70 p-2.5">
+                  <div className="rounded-md border border-sky-200/80 bg-sky-50/70 p-2.5">
                     <span className="text-[10px] font-bold uppercase text-sky-700 block">Fours (4s)</span>
                     <span className="text-base font-black text-gray-900 font-numeric">{totalFours}</span>
                     <span className="text-[11px] text-gray-500 block font-numeric">{fourRuns} runs</span>
                   </div>
-                  <div className="rounded-xl border border-purple-200/80 bg-purple-50/70 p-2.5">
+                  <div className="rounded-md border border-purple-200/80 bg-purple-50/70 p-2.5">
                     <span className="text-[10px] font-bold uppercase text-purple-700 block">Sixes (6s)</span>
                     <span className="text-base font-black text-gray-900 font-numeric">{totalSixes}</span>
                     <span className="text-[11px] text-gray-500 block font-numeric">{sixRuns} runs</span>
                   </div>
-                  <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/70 p-2.5">
+                  <div className="rounded-md border border-emerald-200/80 bg-emerald-50/70 p-2.5">
                     <span className="text-[10px] font-bold uppercase text-emerald-700 block">1s / 2s / 3s</span>
                     <span className="text-base font-black text-gray-900 font-numeric">{runningRuns}</span>
                     <span className="text-[11px] text-gray-500 block font-numeric">{pctRun}% runs</span>
                   </div>
-                  <div className="rounded-xl border border-amber-200/80 bg-amber-50/70 p-2.5">
+                  <div className="rounded-md border border-amber-200/80 bg-amber-50/70 p-2.5">
                     <span className="text-[10px] font-bold uppercase text-amber-700 block">Extras</span>
                     <span className="text-base font-black text-gray-900 font-numeric">{extrasRuns}</span>
                     <span className="text-[11px] text-gray-500 block font-numeric">{pctExt}% runs</span>

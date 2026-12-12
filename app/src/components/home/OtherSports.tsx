@@ -1,6 +1,7 @@
 import { useState, useRef, useMemo, useEffect, useCallback } from 'react';
-import { ChevronLeft, ChevronRight, Flame, Compass } from 'lucide-react';
+import { Flame, Compass } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import CarouselControls, { useHorizontalOverflow } from '../common/CarouselControls';
 import { cn } from '../../lib/utils';
 import { getActiveOtherSports, getStorageUrl } from '../../services/contentService';
 import { sanitizeHref } from '../../lib/validation';
@@ -58,6 +59,11 @@ export default function OtherSports() {
     );
   }, [sports, activeCategory]);
 
+  const hasOverflow = useHorizontalOverflow(
+    scrollRef,
+    `${activeCategory}-${filteredSports.length}-${loading}`
+  );
+
   const scroll = (direction: 'left' | 'right') => {
     if (!scrollRef.current) return;
     const offset = direction === 'left' ? -240 : 240;
@@ -89,53 +95,29 @@ export default function OtherSports() {
             </p>
           </div>
 
-          {/* Filter Pills (Only if admin defined custom categories) & Carousel Controls */}
-          <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
-            {categories.length > 1 && (
-              <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide py-0.5">
-                {categories.map((cat) => {
-                  const isActive = activeCategory.toLowerCase() === cat.toLowerCase();
-                  return (
-                    <button
-                      key={cat}
-                      type="button"
-                      onClick={() => handleCategorySelect(cat)}
-                      className={cn(
-                        'px-2.5 py-1 sm:px-3 sm:py-1 rounded-full text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0',
-                        isActive
-                          ? 'bg-red-600 text-white shadow-xs'
-                          : 'bg-white hover:bg-gray-100 text-gray-700 border border-gray-200 hover:text-gray-900'
-                      )}
-                    >
-                      {cat}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-
-            {/* Desktop Navigation Arrows */}
-            {filteredSports.length > 0 && (
-              <div className="hidden sm:flex items-center gap-1.5 pl-2 border-l border-gray-200">
-                <button
-                  type="button"
-                  onClick={() => scroll('left')}
-                  aria-label="Previous sport"
-                  className="w-7 h-7 rounded-full bg-white hover:bg-gray-50 border border-gray-200 text-gray-700 shadow-2xs hover:text-red-600 hover:border-red-300 flex items-center justify-center cursor-pointer transition-all active:scale-95"
-                >
-                  <ChevronLeft className="w-3.5 h-3.5 stroke-[2.5]" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => scroll('right')}
-                  aria-label="Next sport"
-                  className="w-7 h-7 rounded-full bg-white hover:bg-gray-50 border border-gray-200 text-gray-700 shadow-2xs hover:text-red-600 hover:border-red-300 flex items-center justify-center cursor-pointer transition-all active:scale-95"
-                >
-                  <ChevronRight className="w-3.5 h-3.5 stroke-[2.5]" />
-                </button>
-              </div>
-            )}
-          </div>
+          {/* Filter Tabs (Only if admin defined custom categories) */}
+          {categories.length > 1 && (
+            <div className="inline-flex items-center gap-1 bg-gray-100/90 p-1 rounded-md border border-gray-200/80 overflow-x-auto scrollbar-hide self-start sm:self-auto max-w-full">
+              {categories.map((cat) => {
+                const isActive = activeCategory.toLowerCase() === cat.toLowerCase();
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => handleCategorySelect(cat)}
+                    className={cn(
+                      'px-2.5 sm:px-3 py-1 rounded-[4px] text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0',
+                      isActive
+                        ? 'bg-red-600 text-white shadow-xs'
+                        : 'text-gray-600 hover:text-gray-900 hover:bg-white/70'
+                    )}
+                  >
+                    {cat}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         {/* Sport Circles Carousel Track */}
@@ -153,7 +135,7 @@ export default function OtherSports() {
               ))}
             </div>
           ) : filteredSports.length === 0 ? (
-            <div className="py-7 text-center bg-white rounded-xl border border-dashed border-gray-300">
+            <div className="py-7 text-center bg-white rounded-md border border-dashed border-gray-300">
               <p className="text-gray-500 text-xs sm:text-sm">
                 {sports.length === 0 ? 'No sports added yet.' : 'No sports available in this category.'}
               </p>
@@ -183,7 +165,7 @@ export default function OtherSports() {
                           alt={sport.name}
                           width={114}
                           height={114}
-                          className="w-full h-full object-cover transition-transform duration-300 ease-out group-hover:scale-108"
+                          className="w-full h-full object-cover"
                           loading="lazy"
                           decoding="async"
                           onError={() => {
@@ -220,32 +202,14 @@ export default function OtherSports() {
           )}
         </div>
 
-        {/* Mobile Carousel Action Footer */}
-        {filteredSports.length > 0 && (
-          <div className="flex sm:hidden items-center justify-between pt-2.5 mt-1">
-            <p className="text-[11px] text-gray-500 font-medium">
-              Showing <span className="font-bold text-gray-800">{filteredSports.length}</span> sports
-            </p>
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => scroll('left')}
-                aria-label="Previous sport"
-                className="w-7 h-7 rounded-full bg-white border border-gray-200 text-gray-700 flex items-center justify-center active:scale-95 shadow-2xs"
-              >
-                <ChevronLeft className="w-3.5 h-3.5 stroke-[2.5]" />
-              </button>
-              <button
-                type="button"
-                onClick={() => scroll('right')}
-                aria-label="Next sport"
-                className="w-7 h-7 rounded-full bg-white border border-gray-200 text-gray-700 flex items-center justify-center active:scale-95 shadow-2xs"
-              >
-                <ChevronRight className="w-3.5 h-3.5 stroke-[2.5]" />
-              </button>
-            </div>
-          </div>
-        )}
+        {/* Scroll Arrows (only when overflowing horizontally) */}
+        <CarouselControls
+          hasOverflow={hasOverflow}
+          onPrev={() => scroll('left')}
+          onNext={() => scroll('right')}
+          prevLabel="Previous sport"
+          nextLabel="Next sport"
+        />
       </div>
     </section>
   );

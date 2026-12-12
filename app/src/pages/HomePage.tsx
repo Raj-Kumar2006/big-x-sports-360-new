@@ -11,7 +11,7 @@ const SocialNewsletter = lazy(() => import('../components/home/SocialNewsletter'
 function SectionPlaceholder({ height = 'h-64' }: { height?: string }) {
   return (
     <div className="max-w-[1480px] mx-auto px-3 sm:px-5 lg:px-6 py-4">
-      <div className={`w-full ${height} rounded-2xl bg-slate-100/70 animate-pulse`} />
+      <div className={`w-full ${height} rounded-md bg-slate-100/70 animate-pulse`} />
     </div>
   );
 }

@@ -11,7 +11,7 @@ export default function SportsLoader({
 }: SportsLoaderProps) {
   const content = (
     <div className="flex flex-col items-center justify-center p-6 select-none">
-      <div className="px-5 py-4 rounded-2xl bg-gradient-to-br from-[#0f172b] to-[#0a101d] border border-slate-800 shadow-lg flex flex-col items-center gap-3.5">
+      <div className="px-5 py-4 rounded-md bg-gradient-to-br from-[#0f172b] to-[#0a101d] border border-slate-800 shadow-lg flex flex-col items-center gap-3.5">
         <img
           src="/logo-sm.png"
           alt="BIG X SPORTS 360"

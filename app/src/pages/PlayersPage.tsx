@@ -74,7 +74,7 @@ export default function PlayersPage() {
                   setPage(1);
                 }}
                 placeholder="Search"
-                className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-white/10 border border-white/15 focus:border-red-400 focus:bg-slate-900/90 text-xs sm:text-sm text-white placeholder:text-slate-400 outline-none transition"
+                className="w-full pl-10 pr-3.5 py-2.5 rounded-md bg-white/10 border border-white/15 focus:border-red-400 focus:bg-slate-900/90 text-xs sm:text-sm text-white placeholder:text-slate-400 outline-none transition"
               />
             </div>
           }
@@ -108,11 +108,11 @@ export default function PlayersPage() {
         {loading ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 animate-pulse">
             {[1, 2, 3, 4, 5, 6].map((i) => (
-              <div key={i} className="h-24 bg-white border border-gray-200 rounded-2xl" />
+              <div key={i} className="h-24 bg-white border border-gray-200 rounded-md" />
             ))}
           </div>
         ) : players.length === 0 ? (
-          <div className="bg-white border border-gray-200 rounded-2xl p-12 text-center text-sm text-gray-500">
+          <div className="bg-white border border-gray-200 rounded-md p-12 text-center text-sm text-gray-500">
             No players found for &ldquo;{query}&rdquo;. Try another spelling.
           </div>
         ) : (
@@ -123,10 +123,10 @@ export default function PlayersPage() {
                   key={p.pid}
                   type="button"
                   onClick={() => setSelectedPlayer({ id: p.pid, name: p.title || p.short_name || 'Player' })}
-                  className="bg-white border border-gray-200/90 hover:border-red-300 rounded-2xl p-4 flex items-center justify-between gap-3 text-left shadow-2xs hover:shadow-md hover:-translate-y-0.5 transition-[transform,box-shadow,border-color] duration-200 cursor-pointer group"
+                  className="bg-white border border-gray-200/90 hover:border-red-300 rounded-md p-4 flex items-center justify-between gap-3 text-left shadow-2xs hover:shadow-md transition-[box-shadow,border-color] duration-200 cursor-pointer group"
                 >
                   <div className="flex items-center gap-3.5 min-w-0">
-                    <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#0f172a] via-[#1e293b] to-red-700 text-white flex items-center justify-center font-extrabold text-base shrink-0 shadow-xs">
+                    <div className="w-12 h-12 rounded-md bg-gradient-to-br from-[#0f172a] via-[#1e293b] to-red-700 text-white flex items-center justify-center font-extrabold text-base shrink-0 shadow-xs">
                       {(p.title || p.short_name || 'P').charAt(0).toUpperCase()}
                     </div>
                     <div className="min-w-0 space-y-1">
@@ -159,7 +159,7 @@ export default function PlayersPage() {
                   type="button"
                   disabled={page <= 1}
                   onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  className="px-4 py-2 rounded-xl bg-white border border-gray-200 hover:border-red-300 text-xs font-bold text-gray-700 disabled:opacity-40 cursor-pointer transition"
+                  className="px-4 py-2 rounded-md bg-white border border-gray-200 hover:border-red-300 text-xs font-bold text-gray-700 disabled:opacity-40 cursor-pointer transition"
                 >
                   Previous
                 </button>
@@ -170,7 +170,7 @@ export default function PlayersPage() {
                   type="button"
                   disabled={page >= totalPages}
                   onClick={() => setPage((p) => p + 1)}
-                  className="px-4 py-2 rounded-xl bg-white border border-gray-200 hover:border-red-300 text-xs font-bold text-gray-700 disabled:opacity-40 cursor-pointer transition"
+                  className="px-4 py-2 rounded-md bg-white border border-gray-200 hover:border-red-300 text-xs font-bold text-gray-700 disabled:opacity-40 cursor-pointer transition"
                 >
                   Next
                 </button>

@@ -1,17 +1,15 @@
-import { useEffect, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
-import { Calendar, Users, BarChart3, ChevronRight, AlertCircle } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { Calendar, Users, BarChart3, ChevronRight, AlertCircle, Search, X } from 'lucide-react';
 import {
   getCompetitions,
   getCompetitionInfo,
   getCompetitionMatches,
   getCompetitionSquads,
   getCompetitionStats,
-  formatMatchDate,
-  getMatchStatusColor,
-  getMatchStatusLabel,
 } from '../services/cricketApi';
 import TeamFlag from '../components/common/TeamFlag';
+import MatchScoreCard from '../components/common/MatchScoreCard';
 import PlayerStatsModal from '../components/common/PlayerStatsModal';
 import PageHeroHeader from '../components/common/PageHeroHeader';
 import type {
@@ -23,12 +21,34 @@ import type {
 type CompStatus = 'live' | 'fixture' | 'result';
 type DetailTab = 'matches' | 'squads' | 'stats';
 
+function formatSeriesDateSpan(start?: string, end?: string): string {
+  const fmt = (raw?: string, includeYear = false) => {
+    if (!raw) return '';
+    const datePart = String(raw).trim().split(/\s+/)[0];
+    const [y, m, d] = datePart.split('-').map(Number);
+    if (!y || !m || !d) return '';
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const mon = months[m - 1];
+    if (!mon) return '';
+    return includeYear ? `${d} ${mon} ${y}` : `${d} ${mon}`;
+  };
+
+  const sYear = start ? String(start).slice(0, 4) : '';
+  const eYear = end ? String(end).slice(0, 4) : '';
+  const diffYears = Boolean(sYear && eYear && sYear !== eYear);
+  const s = fmt(start, diffYears);
+  const e = fmt(end, diffYears);
+  if (s && e && s !== e) return `${s} – ${e}`;
+  return s || e || '';
+}
+
 export default function CompetitionsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const selectedCid = searchParams.get('cid');
 
   // List state
   const [statusFilter, setStatusFilter] = useState<CompStatus>('live');
+  const [searchQuery, setSearchQuery] = useState('');
   const [competitions, setCompetitions] = useState<Competition[]>([]);
   const [listLoading, setListLoading] = useState(true);
 
@@ -48,7 +68,7 @@ export default function CompetitionsPage() {
   useEffect(() => {
     let active = true;
     setListLoading(true);
-    getCompetitions(statusFilter, 1, 30)
+    getCompetitions(statusFilter, 1, 50)
       .then((res) => {
         if (active) setCompetitions(res?.items || []);
       })
@@ -62,6 +82,15 @@ export default function CompetitionsPage() {
       active = false;
     };
   }, [statusFilter]);
+
+  const filteredCompetitions = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return competitions;
+    return competitions.filter((comp) => {
+      const text = `${comp.title || ''} ${comp.abbr || ''} ${comp.season || ''} ${comp.category || ''} ${comp.game_format || ''}`.toLowerCase();
+      return text.includes(q);
+    });
+  }, [competitions, searchQuery]);
 
   useEffect(() => {
     if (!selectedCid) {
@@ -136,25 +165,48 @@ export default function CompetitionsPage() {
           backLabel={selectedCid ? 'All Competitions' : undefined}
           rightSlot={
             !selectedCid ? (
-              <div className="inline-flex items-center gap-1 bg-white/10 p-1 rounded-xl border border-white/10">
-                {[
-                  { id: 'live', label: 'Live' },
-                  { id: 'fixture', label: 'Upcoming' },
-                  { id: 'result', label: 'Completed' },
-                ].map((t) => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => setStatusFilter(t.id as CompStatus)}
-                    className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
-                      statusFilter === t.id
-                        ? 'bg-red-600 text-white shadow-xs'
-                        : 'text-slate-300 hover:text-white hover:bg-white/10'
-                    }`}
-                  >
-                    {t.label}
-                  </button>
-                ))}
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full sm:w-auto">
+                <div className="relative w-full sm:w-60">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Search"
+                    className="w-full h-9.5 pl-9 pr-8 rounded-md bg-white/10 border border-white/15 focus:border-red-400 focus:bg-slate-900/90 text-[16px] sm:text-xs font-medium text-white placeholder:text-slate-400 outline-none transition"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery('')}
+                      aria-label="Clear search"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 w-5 h-5 rounded bg-white/15 hover:bg-white/25 text-slate-200 flex items-center justify-center cursor-pointer"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
+
+                <div className="inline-flex items-center gap-1 bg-white/10 p-1 rounded-md border border-white/10 shrink-0">
+                  {[
+                    { id: 'live', label: 'Live' },
+                    { id: 'fixture', label: 'Upcoming' },
+                    { id: 'result', label: 'Completed' },
+                  ].map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => setStatusFilter(t.id as CompStatus)}
+                      className={`flex-1 sm:flex-initial px-3.5 py-1.5 rounded-[4px] text-xs font-bold transition cursor-pointer ${
+                        statusFilter === t.id
+                          ? 'bg-red-600 text-white shadow-xs'
+                          : 'text-slate-300 hover:text-white hover:bg-white/10'
+                      }`}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
               </div>
             ) : undefined
           }
@@ -194,7 +246,7 @@ export default function CompetitionsPage() {
           detailLoading ? (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 animate-pulse">
               {[1, 2, 3, 4, 5, 6].map((i) => (
-                <div key={i} className="h-36 bg-white border border-gray-200 rounded-2xl" />
+                <div key={i} className="h-36 bg-white border border-gray-200 rounded-md" />
               ))}
             </div>
           ) : (
@@ -203,43 +255,12 @@ export default function CompetitionsPage() {
               {detailTab === 'matches' && (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                   {matches.length === 0 ? (
-                    <div className="col-span-full bg-white border border-gray-200 rounded-2xl p-10 text-center text-sm text-gray-500">
+                    <div className="col-span-full bg-white border border-gray-200 rounded-md p-10 text-center text-sm text-gray-500">
                       No matches found for this competition.
                     </div>
                   ) : (
                     matches.map((m) => (
-                      <Link
-                        key={m.match_id}
-                        to={`/match/${m.match_id}?tab=scorecard`}
-                        className="bg-white border border-gray-200/90 hover:border-red-300 rounded-2xl p-4 shadow-2xs hover:shadow-md hover:-translate-y-0.5 transition-[transform,box-shadow,border-color] duration-200 flex flex-col justify-between gap-3 group"
-                      >
-                        <div className="flex items-center justify-between gap-2 text-[11px]">
-                          <span className="font-semibold text-gray-500 truncate">{m.subtitle || m.format_str}</span>
-                          <span className={`px-2 py-0.5 rounded-full font-bold text-[10px] ${getMatchStatusColor(m.status)}`}>
-                            {getMatchStatusLabel(m.status)}
-                          </span>
-                        </div>
-                        <div className="space-y-2">
-                          <div className="flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-2 min-w-0">
-                              <TeamFlag teamName={m.teama?.name} shortName={m.teama?.short_name} logoUrl={m.teama?.logo_url} size="xs" />
-                              <span className="font-bold text-sm text-gray-900 truncate">{m.teama?.short_name || m.teama?.name}</span>
-                            </div>
-                            <span className="text-sm font-bold text-gray-950 font-numeric shrink-0">{m.teama?.scores_full || '—'}</span>
-                          </div>
-                          <div className="flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-2 min-w-0">
-                              <TeamFlag teamName={m.teamb?.name} shortName={m.teamb?.short_name} logoUrl={m.teamb?.logo_url} size="xs" />
-                              <span className="font-bold text-sm text-gray-900 truncate">{m.teamb?.short_name || m.teamb?.name}</span>
-                            </div>
-                            <span className="text-sm font-bold text-gray-950 font-numeric shrink-0">{m.teamb?.scores_full || '—'}</span>
-                          </div>
-                        </div>
-                        <div className="pt-2.5 border-t border-gray-100 flex items-center justify-between text-[11px] text-gray-500 gap-2">
-                          <span className="truncate">{m.status_note || formatMatchDate(m.date_start)}</span>
-                          <span className="text-red-600 font-bold shrink-0 group-hover:translate-x-0.5 transition-transform">Scorecard &gt;</span>
-                        </div>
-                      </Link>
+                      <MatchScoreCard key={m.match_id} match={m} className="w-full" />
                     ))
                   )}
                 </div>
@@ -249,12 +270,12 @@ export default function CompetitionsPage() {
               {detailTab === 'squads' && (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {squads.length === 0 ? (
-                    <div className="col-span-full bg-white border border-gray-200 rounded-2xl p-10 text-center text-sm text-gray-500">
+                    <div className="col-span-full bg-white border border-gray-200 rounded-md p-10 text-center text-sm text-gray-500">
                       Squad rosters have not been announced yet.
                     </div>
                   ) : (
                     squads.map((sq, idx) => (
-                      <div key={sq.team_id || idx} className="bg-white border border-gray-200 rounded-2xl overflow-hidden shadow-2xs">
+                      <div key={sq.team_id || idx} className="bg-white border border-gray-200 rounded-md overflow-hidden shadow-2xs">
                         <div className="px-4 py-3.5 bg-[#0f172a] text-white flex items-center justify-between">
                           <div className="flex items-center gap-2.5">
                             <TeamFlag
@@ -275,7 +296,7 @@ export default function CompetitionsPage() {
                               key={p.pid || pIdx}
                               type="button"
                               onClick={() => setSelectedPlayer({ id: p.pid || p.player_id || 0, name: p.title || p.name })}
-                              className="px-3 py-2 rounded-xl bg-gray-50/70 hover:bg-red-50/60 border border-gray-100 hover:border-red-200 flex items-center justify-between text-left transition cursor-pointer group"
+                              className="px-3 py-2 rounded-md bg-gray-50/70 hover:bg-red-50/60 border border-gray-100 hover:border-red-200 flex items-center justify-between text-left transition cursor-pointer group"
                             >
                               <span className="text-xs font-bold text-gray-800 group-hover:text-red-600 truncate">
                                 {p.title || p.name}
@@ -294,7 +315,7 @@ export default function CompetitionsPage() {
 
               {/* Stats & Statistic Types Tab */}
               {detailTab === 'stats' && (
-                <div className="bg-white border border-gray-200 rounded-2xl p-4 sm:p-6 shadow-xs space-y-4">
+                <div className="bg-white border border-gray-200 rounded-md p-4 sm:p-6 shadow-xs space-y-4">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-gray-100 pb-4">
                     <div>
                       <h3 className="text-base font-extrabold text-gray-900">Series Leaderboard</h3>
@@ -303,7 +324,7 @@ export default function CompetitionsPage() {
                     <select
                       value={selectedStatType}
                       onChange={(e) => setSelectedStatType(e.target.value)}
-                      className="px-3.5 py-2 rounded-xl border border-gray-200 bg-gray-50 text-xs font-bold text-gray-900 outline-none focus:border-red-500 cursor-pointer"
+                      className="px-3.5 py-2 rounded-md border border-gray-200 bg-gray-50 text-xs font-bold text-gray-900 outline-none focus:border-red-500 cursor-pointer"
                     >
                       {statTypes.length > 0 ? (
                         statTypes.map((grp) => (
@@ -409,53 +430,109 @@ export default function CompetitionsPage() {
             </div>
           )
         ) : listLoading ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 animate-pulse">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 animate-pulse">
             {[1, 2, 3, 4, 5, 6].map((i) => (
-              <div key={i} className="h-36 bg-white border border-gray-200 rounded-2xl" />
+              <div key={i} className="h-36 bg-white border border-gray-200 rounded-md" />
             ))}
           </div>
-        ) : competitions.length === 0 ? (
-          <div className="bg-white border border-gray-200 rounded-2xl p-12 text-center text-sm text-gray-500">
-            No competitions available in this filter right now.
+        ) : filteredCompetitions.length === 0 ? (
+          <div className="bg-white border border-gray-200 rounded-md p-12 text-center space-y-3">
+            <p className="text-sm font-bold text-gray-700">
+              {searchQuery
+                ? `No series found matching "${searchQuery}"`
+                : 'No competitions available in this filter right now.'}
+            </p>
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="px-4 py-1.5 rounded-md bg-gray-900 hover:bg-gray-800 text-white text-xs font-bold transition cursor-pointer"
+              >
+                Clear search
+              </button>
+            )}
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {competitions.map((comp) => {
-              const isLiveComp = String(comp.status || '').toLowerCase() === 'live';
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+            {filteredCompetitions.map((comp) => {
+              const statusLower = String(comp.status || '').toLowerCase();
+              const isLiveComp = statusLower === 'live';
+              const isUpcomingComp = statusLower === 'fixture' || statusLower === 'upcoming';
+              const formatLabel = (
+                comp.game_format ||
+                comp.match_format ||
+                comp.type ||
+                'Cricket'
+              ).toUpperCase();
+              const categoryLabel = comp.category
+                ? comp.category.charAt(0).toUpperCase() + comp.category.slice(1)
+                : '';
+              const dateSpan = formatSeriesDateSpan(comp.datestart, comp.dateend);
+
               return (
                 <button
                   key={comp.cid}
                   type="button"
                   onClick={() => setSearchParams({ cid: String(comp.cid) })}
-                  className="bg-white border border-gray-200/90 hover:border-red-300 rounded-2xl p-5 text-left shadow-2xs hover:shadow-md hover:-translate-y-0.5 transition-[transform,box-shadow,border-color] duration-200 flex flex-col justify-between gap-3.5 cursor-pointer group"
+                  className="group/series bg-white rounded-md border border-gray-200/90 shadow-xs hover:shadow-md hover:border-gray-300 transition-[box-shadow,border-color] duration-200 p-4 text-left flex flex-col justify-between gap-3 cursor-pointer"
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[10.5px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-red-50 text-red-600 border border-red-200/70">
-                      {comp.game_format || comp.category || comp.type || 'Cricket'}
-                    </span>
+                  {/* Top Row: Format · Category | Status Pill */}
+                  <div className="flex items-center justify-between gap-2 min-h-[20px]">
+                    <p className="text-[11px] leading-tight truncate min-w-0">
+                      <span className="font-bold text-gray-900">{formatLabel}</span>
+                      {categoryLabel && (
+                        <span className="font-medium text-gray-500"> · {categoryLabel}</span>
+                      )}
+                    </p>
+
                     {isLiveComp ? (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-emerald-50 text-emerald-700 border border-emerald-200">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                        Live
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9.5px] font-bold uppercase tracking-wider text-white bg-[#0f7b3f] shrink-0">
+                        <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+                        LIVE
+                      </span>
+                    ) : isUpcomingComp ? (
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold text-[#1e40af] bg-[#eef2f8] shrink-0">
+                        Upcoming
                       </span>
                     ) : (
-                      <span className="text-[11px] font-semibold text-gray-400 capitalize">{comp.status}</span>
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold text-gray-700 bg-gray-100 shrink-0">
+                        Completed
+                      </span>
                     )}
                   </div>
 
-                  <div>
-                    <h2 className="text-base sm:text-lg font-extrabold text-gray-900 group-hover:text-red-600 transition line-clamp-2 leading-snug">
+                  {/* Middle: Series Title + Clean Metadata */}
+                  <div className="space-y-1.5">
+                    <h2 className="text-[15px] font-extrabold text-gray-950 group-hover/series:text-red-600 transition-colors line-clamp-2 leading-snug tracking-tight">
                       {comp.title}
                     </h2>
-                    <p className="text-xs text-gray-500 mt-1.5 font-medium">
-                      Season {comp.season || 'Current'}
-                      {comp.total_matches ? ` • ${comp.total_matches} Matches` : ''}
-                    </p>
+
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-gray-500 font-numeric">
+                      <span>Season {comp.season || 'Current'}</span>
+                      {Number(comp.total_matches || 0) > 0 && (
+                        <>
+                          <span className="text-gray-300">•</span>
+                          <span className="font-semibold text-gray-700">
+                            {comp.total_matches} Matches
+                          </span>
+                        </>
+                      )}
+                      {dateSpan && (
+                        <>
+                          <span className="text-gray-300">•</span>
+                          <span>{dateSpan}</span>
+                        </>
+                      )}
+                    </div>
                   </div>
 
-                  <div className="pt-3 border-t border-gray-100 flex items-center justify-between text-xs font-bold text-red-600">
-                    <span>Matches, Squads &amp; Stats</span>
-                    <ChevronRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
+                  {/* Bottom Bar */}
+                  <div className="pt-2.5 border-t border-gray-100 flex items-center justify-between text-[11px]">
+                    <span className="font-medium text-gray-500">Fixtures · Squads · Stats</span>
+                    <span className="inline-flex items-center gap-0.5 font-bold text-red-600">
+                      View Series
+                      <ChevronRight className="w-3.5 h-3.5 group-hover/series:translate-x-0.5 transition-transform" />
+                    </span>
                   </div>
                 </button>
               );

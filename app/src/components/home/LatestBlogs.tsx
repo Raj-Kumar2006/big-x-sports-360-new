@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { Link } from 'react-router-dom';
-import { Calendar, Newspaper, ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Calendar, Newspaper, ArrowRight } from 'lucide-react';
+import CarouselControls, { useHorizontalOverflow } from '../common/CarouselControls';
 import { getPublishedBlogs } from '../../services/contentService';
 import { sanitizeHref } from '../../lib/validation';
 import { cn } from '../../lib/utils';
@@ -60,6 +60,11 @@ export default function LatestBlogs() {
 
   const displayBlogs = filteredBlogs.slice(0, 12);
 
+  const hasOverflow = useHorizontalOverflow(
+    scrollRef,
+    `${activeCategory}-${displayBlogs.length}-${loading}`
+  );
+
   const scroll = (dir: 'left' | 'right') => {
     if (!scrollRef.current) return;
     const amount = 240;
@@ -94,53 +99,29 @@ export default function LatestBlogs() {
             </p>
           </div>
 
-          {/* Filter Pills & Desktop Navigation Controls */}
-          <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
-            {categories.length > 1 && (
-              <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide py-0.5">
-                {categories.map((cat) => {
-                  const isActive = activeCategory.toLowerCase() === cat.toLowerCase();
-                  return (
-                    <button
-                      key={cat}
-                      type="button"
-                      onClick={() => handleCategorySelect(cat)}
-                      className={cn(
-                        'px-2.5 py-1 sm:px-3 sm:py-1 rounded-full text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0',
-                        isActive
-                          ? 'bg-red-600 text-white shadow-xs'
-                          : 'bg-gray-100 hover:bg-gray-200 text-gray-700 border border-gray-200/80 hover:text-gray-900'
-                      )}
-                    >
-                      {cat}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-
-            {/* Desktop Navigation Arrows */}
-            {displayBlogs.length > 0 && (
-              <div className="hidden sm:flex items-center gap-1.5 pl-2 border-l border-gray-200">
-                <button
-                  type="button"
-                  onClick={() => scroll('left')}
-                  aria-label="Previous articles"
-                  className="w-7 h-7 rounded-full bg-white hover:bg-gray-50 border border-gray-200 text-gray-700 shadow-2xs hover:text-red-600 hover:border-red-300 flex items-center justify-center cursor-pointer transition-all active:scale-95"
-                >
-                  <ChevronLeft className="w-3.5 h-3.5 stroke-[2.5]" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => scroll('right')}
-                  aria-label="Next articles"
-                  className="w-7 h-7 rounded-full bg-white hover:bg-gray-50 border border-gray-200 text-gray-700 shadow-2xs hover:text-red-600 hover:border-red-300 flex items-center justify-center cursor-pointer transition-all active:scale-95"
-                >
-                  <ChevronRight className="w-3.5 h-3.5 stroke-[2.5]" />
-                </button>
-              </div>
-            )}
-          </div>
+          {/* Filter Tabs */}
+          {categories.length > 1 && (
+            <div className="inline-flex items-center gap-1 bg-gray-100/90 p-1 rounded-md border border-gray-200/80 overflow-x-auto scrollbar-hide self-start sm:self-auto max-w-full">
+              {categories.map((cat) => {
+                const isActive = activeCategory.toLowerCase() === cat.toLowerCase();
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => handleCategorySelect(cat)}
+                    className={cn(
+                      'px-2.5 sm:px-3 py-1 rounded-[4px] text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0',
+                      isActive
+                        ? 'bg-red-600 text-white shadow-xs'
+                        : 'text-gray-600 hover:text-gray-900 hover:bg-white/70'
+                    )}
+                  >
+                    {cat}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         {/* Blog Cards Horizontal Slider Track */}
@@ -149,7 +130,7 @@ export default function LatestBlogs() {
             {[1, 2, 3, 4, 5].map((i) => (
               <div
                 key={i}
-                className="w-[210px] sm:w-[235px] bg-white rounded-xl border border-gray-200 overflow-hidden shadow-2xs animate-pulse flex flex-col justify-between shrink-0"
+                className="w-[210px] sm:w-[235px] bg-white rounded-md border border-gray-200 overflow-hidden shadow-2xs animate-pulse flex flex-col justify-between shrink-0"
               >
                 <div className="aspect-[16/9] bg-gray-200" />
                 <div className="p-2.5 sm:p-3 space-y-2 flex-1 flex flex-col justify-between">
@@ -167,7 +148,7 @@ export default function LatestBlogs() {
             ))}
           </div>
         ) : displayBlogs.length === 0 ? (
-          <div className="py-7 text-center bg-gray-50 rounded-xl border border-dashed border-gray-300">
+          <div className="py-7 text-center bg-gray-50 rounded-md border border-dashed border-gray-300">
             <Newspaper className="h-7 w-7 text-gray-400 mx-auto mb-1.5" />
             <p className="text-gray-600 font-semibold text-xs sm:text-sm">No articles found in {activeCategory}</p>
             <p className="text-gray-400 text-[11px] mt-0.5">Select another category or view all stories.</p>
@@ -189,7 +170,7 @@ export default function LatestBlogs() {
               return (
                 <article
                   key={blog.id}
-                  className="w-[210px] sm:w-[235px] shrink-0 snap-start bg-white rounded-xl border border-gray-200/90 hover:border-gray-300 shadow-2xs hover:shadow-md transition-[transform,box-shadow,border-color] duration-200 flex flex-col justify-between group overflow-hidden hover:-translate-y-0.5"
+                  className="w-[210px] sm:w-[235px] shrink-0 snap-start bg-white rounded-md border border-gray-200/90 hover:border-gray-300 shadow-2xs hover:shadow-md transition-[box-shadow,border-color] duration-200 flex flex-col justify-between group overflow-hidden"
                 >
                   {/* Compact 16:9 Thumbnail Container */}
                   <div className="relative aspect-[16/9] bg-gray-900 overflow-hidden">
@@ -201,7 +182,7 @@ export default function LatestBlogs() {
                       alt={blog.title}
                       width={235}
                       height={132}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300 ease-out"
+                      className="w-full h-full object-cover"
                       loading="lazy"
                       decoding="async"
                       onError={(e) => {
@@ -263,7 +244,7 @@ export default function LatestBlogs() {
                         className="text-red-600 hover:text-red-700 font-bold inline-flex items-center gap-1 group/btn"
                       >
                         <span>Read Story</span>
-                        <ArrowRight className="w-2.5 h-2.5 transition-transform group-hover/btn:translate-x-0.5" />
+                        <ArrowRight className="w-2.5 h-2.5 group-hover/btn:translate-x-0.5" />
                       </a>
                     </div>
                   </div>
@@ -273,38 +254,14 @@ export default function LatestBlogs() {
           </div>
         )}
 
-        {/* Bottom Centered View All Action & Left/Right Scroll Arrows */}
-        <div className="flex items-center justify-center gap-2 sm:gap-3 mt-3.5 pt-0.5">
-          {displayBlogs.length > 0 && (
-            <button
-              type="button"
-              onClick={() => scroll('left')}
-              aria-label="Scroll left"
-              className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-white border border-gray-200 text-gray-700 shadow-2xs hover:bg-gray-50 hover:text-red-600 hover:border-red-300 flex items-center justify-center cursor-pointer transition-all active:scale-95 shrink-0"
-            >
-              <ChevronLeft className="w-3.5 h-3.5 stroke-[2.5]" />
-            </button>
-          )}
-
-          <Link
-            to="/sports/cricket"
-            className="px-3.5 py-1.5 sm:px-4 sm:py-1.5 rounded-full bg-white hover:bg-red-50/70 border border-gray-200 hover:border-red-300 text-[11px] sm:text-xs font-extrabold text-red-600 hover:text-red-700 inline-flex items-center gap-1.5 transition-all shadow-2xs active:scale-95 whitespace-nowrap shrink-0"
-          >
-            <span>View All Articles &amp; Stories</span>
-            <span className="shrink-0">→</span>
-          </Link>
-
-          {displayBlogs.length > 0 && (
-            <button
-              type="button"
-              onClick={() => scroll('right')}
-              aria-label="Scroll right"
-              className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-white border border-gray-200 text-gray-700 shadow-2xs hover:bg-gray-50 hover:text-red-600 hover:border-red-300 flex items-center justify-center cursor-pointer transition-all active:scale-95 shrink-0"
-            >
-              <ChevronRight className="w-3.5 h-3.5 stroke-[2.5]" />
-            </button>
-          )}
-        </div>
+        {/* Bottom Centered View All Action & Left/Right Scroll Arrows (only when overflowing) */}
+        <CarouselControls
+          hasOverflow={hasOverflow}
+          onPrev={() => scroll('left')}
+          onNext={() => scroll('right')}
+          actionLabel="View All Articles & Stories"
+          actionTo="/sports/cricket"
+        />
       </div>
     </section>
   );

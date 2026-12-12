@@ -105,7 +105,7 @@ export default function LiveEventCelebration({ event }: LiveEventCelebrationProp
     >
       <div
         style={{ '--dur': palette.durationSec } as CSSProperties}
-        className={`relative max-w-md w-full sm:w-auto sm:min-w-[300px] rounded-2xl border px-4 py-3 flex items-center gap-3 backdrop-blur-md animate-celebration-banner ${palette.pillBg} ${palette.border}`}
+        className={`relative max-w-md w-full sm:w-auto sm:min-w-[300px] rounded-md border px-4 py-3 flex items-center gap-3 backdrop-blur-md animate-celebration-banner ${palette.pillBg} ${palette.border}`}
       >
         {/* Confetti / Ember Particles (GPU transform+opacity only) */}
         {showBurst && (
@@ -155,7 +155,7 @@ export default function LiveEventCelebration({ event }: LiveEventCelebrationProp
 
         {/* Icon / Run Badge */}
         <div
-          className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 font-black text-lg font-numeric shadow-sm ${palette.accentBadge}`}
+          className={`w-10 h-10 rounded-md flex items-center justify-center shrink-0 font-black text-lg font-numeric shadow-sm ${palette.accentBadge}`}
         >
           {event.kind === 'four' && '4'}
           {event.kind === 'six' && '6'}

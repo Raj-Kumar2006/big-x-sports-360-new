@@ -553,6 +553,97 @@ export function normalizeFullMatchPayload(data: any): FullMatchData {
   };
 }
 
+export interface LiveMatchSummaryPatch {
+  match_id: number;
+  status: number;
+  status_note: string;
+  equation: string;
+  teama_scores_full: string;
+  teamb_scores_full: string;
+  updatedAt: number;
+}
+
+const liveSummaryStore = new Map<number, LiveMatchSummaryPatch>();
+const LIVE_SUMMARY_EVENT = 'bigx_live_match_summary';
+
+export function publishLiveMatchSummary(full: FullMatchData): void {
+  const m = full?.match;
+  const matchId = Number(m?.match_id);
+  if (!matchId || typeof window === 'undefined') return;
+  const patch: LiveMatchSummaryPatch = {
+    match_id: matchId,
+    status: Number(m.status || 0),
+    status_note: m.status_note || '',
+    equation: m.equation || '',
+    teama_scores_full: m.teama?.scores_full || m.teama?.scores || '',
+    teamb_scores_full: m.teamb?.scores_full || m.teamb?.scores || '',
+    updatedAt: Date.now(),
+  };
+  liveSummaryStore.set(matchId, patch);
+  window.dispatchEvent(new CustomEvent<LiveMatchSummaryPatch>(LIVE_SUMMARY_EVENT, { detail: patch }));
+}
+
+export function getStoredLiveMatchSummary(matchId: number): LiveMatchSummaryPatch | undefined {
+  return liveSummaryStore.get(matchId);
+}
+
+export function subscribeToLiveMatchSummary(
+  handler: (patch: LiveMatchSummaryPatch) => void
+): () => void {
+  if (typeof window === 'undefined') return () => {};
+  const listener = (evt: Event) => {
+    const custom = evt as CustomEvent<LiveMatchSummaryPatch>;
+    if (custom?.detail?.match_id) handler(custom.detail);
+  };
+  window.addEventListener(LIVE_SUMMARY_EVENT, listener);
+  return () => window.removeEventListener(LIVE_SUMMARY_EVENT, listener);
+}
+
+/**
+ * Parse EntitySport `scores_full` into compact broadcast parts:
+ * e.g. "379/10 (112.5 ov) & *185/4 (63 ov)" -> { previous: "379 &", score: "185/4", overs: "63 ov" }
+ */
+export function formatCompactScoreParts(scoreStr?: string | null): {
+  previous: string;
+  score: string;
+  overs: string;
+} {
+  if (!scoreStr) return { previous: '', score: '', overs: '' };
+  const segments = scoreStr
+    .split('&')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (segments.length === 0) return { previous: '', score: '', overs: '' };
+
+  const parseSegment = (seg: string) => {
+    const m = seg.match(/^(.*?)\s*\(([^)]+)\)$/);
+    const cleanScore = (m ? m[1] : seg).trim().replace(/^\*/, '').replace(/\/10\b/g, '');
+    const rawOv = m ? m[2].trim() : '';
+    let cleanOv = /\d/.test(rawOv) ? rawOv : '';
+    if (cleanOv && !/\bov\b/i.test(cleanOv)) {
+      cleanOv = `${cleanOv} ov`;
+    }
+    return { score: cleanScore, overs: cleanOv };
+  };
+
+  const parsed = segments.map(parseSegment);
+  const latest = parsed[parsed.length - 1];
+  // EntitySport sets "*0/0 ( ov)" before an innings faces its first ball (e.g. Innings Break)
+  if (parsed.length === 1 && latest.score === '0/0' && !latest.overs) {
+    return { previous: '', score: '', overs: '' };
+  }
+  const previous =
+    parsed.length > 1
+      ? `${parsed.slice(0, -1).map((p) => p.score).join(' & ')} &`
+      : '';
+
+  return {
+    previous,
+    score: latest.score,
+    overs: latest.overs,
+  };
+}
+
 export async function getMatchDetails(matchId: number) {
   const full = await getFullMatchData(matchId);
   return full.match;

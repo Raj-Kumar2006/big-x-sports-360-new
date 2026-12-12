@@ -354,10 +354,63 @@ body::-webkit-scrollbar,
   animation: emberDriftDown var(--pdur, 2.8s) ease-out var(--delay, 0s) forwards;
 }
 
+/* Broadcast Over Ball Entrance & Latest Ball Live Halo (GPU composited) */
+@keyframes ballPopIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(14px, -6px, 0) scale(0.45);
+  }
+  60% {
+    opacity: 1;
+    transform: translate3d(0, 1px, 0) scale(1.12);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes ballLiveHalo {
+  0% {
+    opacity: 0.7;
+    transform: scale(0.96);
+  }
+  75%, 100% {
+    opacity: 0;
+    transform: scale(1.48);
+  }
+}
+
+@keyframes commSlideIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 5px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-ball-pop {
+  animation: ballPopIn 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-ball-halo {
+  animation: ballLiveHalo 1.75s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.animate-comm-in {
+  animation: commSlideIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-celebration-banner,
   .animate-confetti-burst,
-  .animate-ember-drift {
+  .animate-ember-drift,
+  .animate-ball-pop,
+  .animate-ball-halo,
+  .animate-comm-in {
     animation: none !important;
   }
 }

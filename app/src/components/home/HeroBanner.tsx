@@ -110,7 +110,7 @@ export default function HeroBanner() {
   if (loading) {
     return (
       <div className="max-w-[1480px] mx-auto px-3 sm:px-5 lg:px-6 mt-2 sm:mt-3.5 select-none">
-        <div className="w-full h-[165px] sm:h-[215px] md:h-[260px] lg:h-[290px] xl:h-[345px] 2xl:h-[390px] rounded-xl sm:rounded-2xl bg-slate-200/80 skeleton border border-slate-200/80" />
+        <div className="w-full h-[165px] sm:h-[215px] md:h-[260px] lg:h-[290px] xl:h-[345px] 2xl:h-[390px] rounded-md bg-slate-200/80 skeleton border border-slate-200/80" />
       </div>
     );
   }
@@ -238,7 +238,7 @@ export default function HeroBanner() {
         onPointerMove={handlePointerMove}
         onPointerUp={(e) => finishDrag(e, false)}
         onPointerCancel={(e) => finishDrag(e, true)}
-        className={`relative rounded-xl sm:rounded-2xl overflow-hidden shadow-sm hover:shadow-md transition-shadow bg-slate-200/70 group touch-pan-y ${
+        className={`relative rounded-md overflow-hidden shadow-sm hover:shadow-md transition-shadow bg-slate-200/70 group touch-pan-y ${
           total > 1 ? (isDragging ? 'cursor-grabbing' : 'cursor-grab') : ''
         }`}
       >

@@ -56,12 +56,12 @@ export default function MatchOddsPanel({
 
   if (loading) {
     return (
-      <div className="bg-white border border-gray-200 rounded-2xl p-6 space-y-4 animate-pulse">
+      <div className="bg-white border border-gray-200 rounded-md p-6 space-y-4 animate-pulse">
         <div className="h-5 w-44 bg-gray-200 rounded" />
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div className="h-20 bg-gray-100 rounded-xl" />
-          <div className="h-20 bg-gray-100 rounded-xl" />
-          <div className="h-20 bg-gray-100 rounded-xl" />
+          <div className="h-20 bg-gray-100 rounded-md" />
+          <div className="h-20 bg-gray-100 rounded-md" />
+          <div className="h-20 bg-gray-100 rounded-md" />
         </div>
       </div>
     );
@@ -84,10 +84,10 @@ export default function MatchOddsPanel({
   return (
     <div className="space-y-4">
       {/* Live Match Odds & Implied Win Probability */}
-      <div className="bg-white border border-gray-200 rounded-2xl p-4 sm:p-6 shadow-xs space-y-4">
+      <div className="bg-white border border-gray-200 rounded-md p-4 sm:p-6 shadow-xs space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-3.5">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-red-50 border border-red-100 flex items-center justify-center">
+            <div className="w-8 h-8 rounded-md bg-red-50 border border-red-100 flex items-center justify-center">
               <TrendingUp className="w-4 h-4 text-red-600" />
             </div>
             <div>
@@ -108,7 +108,7 @@ export default function MatchOddsPanel({
           <div className="space-y-4">
             {/* Probability Bar */}
             {probTotal > 0 && (
-              <div className="bg-gray-50 border border-gray-200/80 rounded-xl p-3.5 space-y-2">
+              <div className="bg-gray-50 border border-gray-200/80 rounded-md p-3.5 space-y-2">
                 <div className="flex items-center justify-between text-xs font-extrabold">
                   <span className="text-blue-700">{teamAName} {normA}%</span>
                   {normDraw > 0 && <span className="text-gray-500">Draw {normDraw}%</span>}
@@ -133,7 +133,7 @@ export default function MatchOddsPanel({
                   : []),
                 { label: teamBName, data: matchOdds.teamb, accent: 'border-red-200 bg-red-50/40' },
               ].map((side) => (
-                <div key={side.label} className={`border rounded-xl p-3.5 ${side.accent}`}>
+                <div key={side.label} className={`border rounded-md p-3.5 ${side.accent}`}>
                   <span className="text-xs font-black text-gray-900 block mb-2">{side.label}</span>
                   <div className="grid grid-cols-2 gap-2 text-center font-numeric">
                     <div className="bg-sky-100/80 border border-sky-200 rounded-lg py-1.5 px-2">
@@ -169,7 +169,7 @@ export default function MatchOddsPanel({
             )}
           </div>
         ) : (
-          <div className="py-8 text-center text-xs text-gray-500 bg-gray-50 rounded-xl border border-dashed border-gray-200">
+          <div className="py-8 text-center text-xs text-gray-500 bg-gray-50 rounded-md border border-dashed border-gray-200">
             Live exchange odds are currently closed or only active during live play.
           </div>
         )}
@@ -177,7 +177,7 @@ export default function MatchOddsPanel({
 
       {/* Session Markets */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <div className="lg:col-span-7 bg-white border border-gray-200 rounded-2xl p-4 sm:p-5 shadow-xs space-y-3">
+        <div className="lg:col-span-7 bg-white border border-gray-200 rounded-md p-4 sm:p-5 shadow-xs space-y-3">
           <div className="flex items-center justify-between border-b border-gray-100 pb-3">
             <h4 className="font-extrabold text-sm sm:text-base text-gray-900">Session / Over Markets</h4>
             <span className="text-[11px] font-bold text-gray-500">{sessionOdds.length} active</span>
@@ -208,7 +208,7 @@ export default function MatchOddsPanel({
         </div>
 
         {/* Settled Odds */}
-        <div className="lg:col-span-5 bg-white border border-gray-200 rounded-2xl p-4 sm:p-5 shadow-xs space-y-3">
+        <div className="lg:col-span-5 bg-white border border-gray-200 rounded-md p-4 sm:p-5 shadow-xs space-y-3">
           <div className="flex items-center gap-2 border-b border-gray-100 pb-3">
             <CheckCircle2 className="w-4 h-4 text-emerald-600" />
             <h4 className="font-extrabold text-sm sm:text-base text-gray-900">Settled Markets</h4>
@@ -226,7 +226,7 @@ export default function MatchOddsPanel({
               ))}
             </div>
           ) : (
-            <div className="py-8 px-4 text-center bg-gray-50 rounded-xl border border-dashed border-gray-200 space-y-1.5">
+            <div className="py-8 px-4 text-center bg-gray-50 rounded-md border border-dashed border-gray-200 space-y-1.5">
               <AlertCircle className="w-5 h-5 text-gray-400 mx-auto" />
               <p className="text-xs font-semibold text-gray-700">
                 {settledData?.reason || 'No settled markets recorded yet.'}

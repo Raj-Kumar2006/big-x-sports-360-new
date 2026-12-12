@@ -4,17 +4,20 @@ import {
   ArrowLeft,
   AlertCircle,
   ExternalLink,
-  Play,
   Calendar,
-  ChevronRight,
   Newspaper,
   Video as VideoIcon,
   Trophy,
 } from 'lucide-react';
 import { getPublishedBlogsByCategory, getActiveVideosByCategory } from '../services/contentService';
-import { getAllMatches } from '../services/cricketApi';
-import TeamFlag from '../components/common/TeamFlag';
+import {
+  getAllMatches,
+  getCompetitions,
+  getCompetitionMatches,
+} from '../services/cricketApi';
+import MatchScoreCard from '../components/common/MatchScoreCard';
 import PageHeroHeader from '../components/common/PageHeroHeader';
+import YouTubePlayLogo from '../components/common/YouTubePlayLogo';
 import { sanitizeHref } from '../lib/validation';
 import type { Blog, Video } from '../types';
 
@@ -37,13 +40,47 @@ function matchBelongsToCategory(match: any, slug: string): boolean {
   const s = slug.toLowerCase();
   if (s === 'cricket') return true;
   const comp = `${match?.competition?.title || ''} ${match?.title || ''}`;
-  if (s === 'ipl') return /\bindian premier league\b|\bipl\b/i.test(comp);
-  if (s === 'bbl') return /\bbig bash\b|\bbbl\b/i.test(comp);
+  if (s === 'ipl') return /\bindian premier league\b|\bipl\b/i.test(comp) && !/\bwomen|\bwpl\b/i.test(comp);
+  if (s === 'bbl') return /\bbig bash\b|\bbbl\b/i.test(comp) && !/\bwomen|\bwbbl\b/i.test(comp);
   if (s === 'international') {
     const cat = String(match?.competition?.category || '').toLowerCase();
     return cat === 'international' || cat === 'women' || /tour of|world cup|champions trophy|asia cup/i.test(comp);
   }
   return false;
+}
+
+const TOURNAMENT_COMP_FILTERS: Record<string, { include: RegExp; exclude?: RegExp }> = {
+  bbl: { include: /\bbig bash\b|\bbbl\b/i, exclude: /\bwomen|\bwbbl\b/i },
+  ipl: { include: /\bindian premier league\b|\bipl\b/i, exclude: /\bwomen|\bwpl\b/i },
+};
+
+async function fetchTournamentSlugMatches(cleanSlug: string): Promise<any[]> {
+  const matcher = TOURNAMENT_COMP_FILTERS[cleanSlug];
+  if (!matcher) return [];
+
+  const statuses: Array<'live' | 'fixture' | 'result'> = ['live', 'fixture', 'result'];
+  for (const status of statuses) {
+    try {
+      const compsRes = await getCompetitions(status, 1, 50);
+      const items = compsRes?.items || [];
+      const targetComp =
+        items.find(
+          (c) =>
+            matcher.include.test(`${c.title || ''} ${c.abbr || ''}`) &&
+            !(matcher.exclude && matcher.exclude.test(`${c.title || ''} ${c.abbr || ''}`))
+        ) || items.find((c) => matcher.include.test(`${c.title || ''} ${c.abbr || ''}`));
+
+      if (targetComp?.cid) {
+        const compMatchesRes = await getCompetitionMatches(targetComp.cid, 1, 50);
+        if (Array.isArray(compMatchesRes?.items) && compMatchesRes.items.length > 0) {
+          return compMatchesRes.items;
+        }
+      }
+    } catch {
+      // Try next competition status
+    }
+  }
+  return [];
 }
 
 export default function SportsCategoryPage() {
@@ -53,6 +90,7 @@ export default function SportsCategoryPage() {
   const [matches, setMatches] = useState<any[]>([]);
   const [playingVideoId, setPlayingVideoId] = useState<string | null>(null);
   const [activeSection, setActiveSection] = useState<'all' | 'matches' | 'blogs' | 'videos'>('all');
+  const [matchStatusFilter, setMatchStatusFilter] = useState<'all' | 'live' | 'upcoming' | 'result'>('all');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -62,6 +100,7 @@ export default function SportsCategoryPage() {
     if (!slug) return;
     setPlayingVideoId(null);
     setActiveSection('all');
+    setMatchStatusFilter('all');
 
     async function fetchData() {
       setLoading(true);
@@ -75,18 +114,32 @@ export default function SportsCategoryPage() {
 
         if (CRICKET_MATCH_SLUGS.has(cleanSlug)) {
           promises.push(getAllMatches());
+          if (TOURNAMENT_COMP_FILTERS[cleanSlug]) {
+            promises.push(fetchTournamentSlugMatches(cleanSlug));
+          }
         }
 
         const results = await Promise.allSettled(promises);
 
         setBlogs(results[0].status === 'fulfilled' ? results[0].value || [] : []);
         setVideos(results[1].status === 'fulfilled' ? results[1].value || [] : []);
-        if (results[2] && results[2].status === 'fulfilled') {
-          const rawItems = results[2].value?.items || [];
-          setMatches(rawItems.filter((m: any) => matchBelongsToCategory(m, cleanSlug)));
-        } else {
-          setMatches([]);
+
+        const allRaw =
+          results[2] && results[2].status === 'fulfilled' ? results[2].value?.items || [] : [];
+        const compRaw =
+          results[3] && results[3].status === 'fulfilled' && Array.isArray(results[3].value)
+            ? results[3].value
+            : [];
+
+        const mergedById = new Map<number, any>();
+        for (const m of [...allRaw.filter((item: any) => matchBelongsToCategory(item, cleanSlug)), ...compRaw]) {
+          const id = Number(m?.match_id);
+          if (!id) continue;
+          if (!mergedById.has(id) || Number(m.status) === 3) {
+            mergedById.set(id, m);
+          }
         }
+        setMatches(Array.from(mergedById.values()));
       } catch (err: any) {
         setError(err.message || 'Failed to load content');
       } finally {
@@ -98,28 +151,47 @@ export default function SportsCategoryPage() {
   }, [slug]);
 
   const sortedMatches = useMemo(() => {
+    const rank = (s: number) => (s === 3 ? 0 : s === 1 ? 1 : s === 2 ? 2 : 3);
     return [...matches].sort((a, b) => {
-      if (a.status === 3 && b.status !== 3) return -1;
-      if (a.status !== 3 && b.status === 3) return 1;
-      if (a.status === 1 && b.status !== 1) return -1;
-      if (a.status !== 1 && b.status === 1) return 1;
+      const sa = Number(a.status);
+      const sb = Number(b.status);
+      const ra = rank(sa);
+      const rb = rank(sb);
+      if (ra !== rb) return ra - rb;
+      const ta = Number(a.timestamp_start || 0);
+      const tb = Number(b.timestamp_start || 0);
+      if (sa === 1) return ta - tb; // Upcoming: soonest first
+      if (sa === 2) return tb - ta; // Completed: most recent first
       return 0;
     });
   }, [matches]);
+
+  const filteredMatches = useMemo(() => {
+    if (matchStatusFilter === 'live') {
+      return sortedMatches.filter((m) => Number(m.status) === 3 || Boolean(m.is_live));
+    }
+    if (matchStatusFilter === 'upcoming') {
+      return sortedMatches.filter((m) => Number(m.status) === 1 || Boolean(m.is_upcoming));
+    }
+    if (matchStatusFilter === 'result') {
+      return sortedMatches.filter((m) => Number(m.status) === 2);
+    }
+    return sortedMatches;
+  }, [sortedMatches, matchStatusFilter]);
 
   if (loading) {
     return (
       <div className="min-h-screen bg-[#f8fafc] py-5 sm:py-6 select-none">
         <div className="max-w-[1480px] mx-auto px-3 sm:px-5 lg:px-6 space-y-6 animate-pulse">
-          <div className="h-32 sm:h-40 rounded-2xl bg-[#0f172a] border border-slate-800" />
+          <div className="h-32 sm:h-40 rounded-md bg-[#0f172a] border border-slate-800" />
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {[1, 2, 3].map((i) => (
-              <div key={i} className="h-36 bg-white rounded-2xl border border-gray-200" />
+              <div key={i} className="h-36 bg-white rounded-md border border-gray-200" />
             ))}
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
             {[1, 2, 3].map((i) => (
-              <div key={i} className="h-60 bg-white rounded-2xl border border-gray-200" />
+              <div key={i} className="h-60 bg-white rounded-md border border-gray-200" />
             ))}
           </div>
         </div>
@@ -130,13 +202,13 @@ export default function SportsCategoryPage() {
   if (error) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#f8fafc] px-4">
-        <div className="text-center max-w-md bg-white border border-gray-200 rounded-2xl p-8 shadow-xs">
+        <div className="text-center max-w-md bg-white border border-gray-200 rounded-md p-8 shadow-xs">
           <AlertCircle className="w-11 h-11 text-red-600 mx-auto mb-3" />
           <h2 className="text-lg font-extrabold text-gray-900 mb-1.5">Unable to Load Section</h2>
           <p className="text-gray-500 text-xs sm:text-sm mb-5">{error}</p>
           <Link
             to="/"
-            className="inline-flex items-center gap-2 bg-red-600 text-white px-5 py-2.5 rounded-xl hover:bg-red-700 transition font-bold text-xs sm:text-sm"
+            className="inline-flex items-center gap-2 bg-red-600 text-white px-5 py-2.5 rounded-md hover:bg-red-700 transition font-bold text-xs sm:text-sm"
           >
             <ArrowLeft className="w-4 h-4" /> Back to Home
           </Link>
@@ -160,47 +232,88 @@ export default function SportsCategoryPage() {
           subtitle={`Live scores, upcoming fixtures, match stories and video highlights curated for ${sportName}.`}
           rightSlot={
             <div className="flex flex-wrap items-center gap-2">
-              <span className="px-3 py-1.5 rounded-xl bg-white/10 border border-white/10 text-xs font-bold text-slate-200 font-numeric">
+              <span className="px-3 py-1.5 rounded-md bg-white/10 border border-white/10 text-xs font-bold text-slate-200 font-numeric">
                 {sortedMatches.length} Matches
               </span>
-              <span className="px-3 py-1.5 rounded-xl bg-white/10 border border-white/10 text-xs font-bold text-slate-200 font-numeric">
+              <span className="px-3 py-1.5 rounded-md bg-white/10 border border-white/10 text-xs font-bold text-slate-200 font-numeric">
                 {blogs.length} Stories
               </span>
-              <span className="px-3 py-1.5 rounded-xl bg-white/10 border border-white/10 text-xs font-bold text-slate-200 font-numeric">
+              <span className="px-3 py-1.5 rounded-md bg-white/10 border border-white/10 text-xs font-bold text-slate-200 font-numeric">
                 {videos.length} Videos
               </span>
             </div>
           }
           bottomSlot={
             hasContent ? (
-              <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide">
-                {[
-                  { id: 'all', label: 'All Coverage' },
-                  ...(sortedMatches.length > 0 ? [{ id: 'matches', label: `Matches (${sortedMatches.length})` }] : []),
-                  ...(blogs.length > 0 ? [{ id: 'blogs', label: `Articles (${blogs.length})` }] : []),
-                  ...(videos.length > 0 ? [{ id: 'videos', label: `Videos (${videos.length})` }] : []),
-                ].map((tab) => (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => setActiveSection(tab.id as any)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition whitespace-nowrap cursor-pointer ${
-                      activeSection === tab.id
-                        ? 'bg-red-600 text-white shadow-xs'
-                        : 'bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white'
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide">
+                  {[
+                    { id: 'all', label: 'All Coverage' },
+                    ...(sortedMatches.length > 0 ? [{ id: 'matches', label: `Matches (${sortedMatches.length})` }] : []),
+                    ...(blogs.length > 0 ? [{ id: 'blogs', label: `Articles (${blogs.length})` }] : []),
+                    ...(videos.length > 0 ? [{ id: 'videos', label: `Videos (${videos.length})` }] : []),
+                  ].map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setActiveSection(tab.id as any)}
+                      className={`px-3 py-1.5 rounded-md text-xs font-bold transition whitespace-nowrap cursor-pointer shrink-0 ${
+                        activeSection === tab.id
+                          ? 'bg-red-600 text-white shadow-xs'
+                          : 'bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+
+                {sortedMatches.length > 0 && (
+                  <div className="inline-flex items-center gap-1 bg-white/10 p-1 rounded-md border border-white/10 overflow-x-auto scrollbar-hide self-start sm:self-auto shrink-0">
+                    {[
+                      { id: 'all', label: 'All', activeClass: 'bg-red-600 text-white shadow-xs' },
+                      { id: 'live', label: 'Live', dot: true, activeClass: 'bg-[#0f7b3f] text-white shadow-xs' },
+                      { id: 'upcoming', label: 'Upcoming', activeClass: 'bg-[#1e40af] text-white shadow-xs' },
+                      { id: 'result', label: 'Result', activeClass: 'bg-slate-700 text-white shadow-xs' },
+                    ].map((st) => {
+                      const active = matchStatusFilter === st.id;
+                      return (
+                        <button
+                          key={st.id}
+                          type="button"
+                          onClick={() => {
+                            setMatchStatusFilter(st.id as any);
+                            if (activeSection === 'blogs' || activeSection === 'videos') {
+                              setActiveSection('matches');
+                            }
+                          }}
+                          className={`px-3 py-1 rounded-[4px] text-xs font-bold transition whitespace-nowrap cursor-pointer inline-flex items-center gap-1.5 shrink-0 ${
+                            active
+                              ? st.activeClass
+                              : 'text-slate-300 hover:text-white hover:bg-white/10'
+                          }`}
+                        >
+                          {st.dot && (
+                            <span
+                              className={`w-1.5 h-1.5 rounded-full ${
+                                active ? 'bg-white animate-pulse' : 'bg-emerald-400 animate-pulse'
+                              }`}
+                            />
+                          )}
+                          <span>{st.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             ) : undefined
           }
         />
 
         {!hasContent && (
-          <div className="bg-white rounded-2xl border border-gray-200 p-12 text-center shadow-2xs space-y-3">
-            <div className="w-12 h-12 rounded-2xl bg-red-50 border border-red-100 flex items-center justify-center mx-auto">
+          <div className="bg-white rounded-md border border-gray-200 p-12 text-center shadow-2xs space-y-3">
+            <div className="w-12 h-12 rounded-md bg-red-50 border border-red-100 flex items-center justify-center mx-auto">
               <Trophy className="w-6 h-6 text-red-600" />
             </div>
             <h2 className="text-base sm:text-lg font-extrabold text-gray-900">
@@ -212,13 +325,13 @@ export default function SportsCategoryPage() {
             <div className="pt-2 flex items-center justify-center gap-2.5">
               <Link
                 to="/series"
-                className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold transition"
+                className="px-4 py-2 rounded-md bg-red-600 hover:bg-red-700 text-white text-xs font-bold transition"
               >
                 Explore All Series
               </Link>
               <Link
                 to="/"
-                className="px-4 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-800 text-xs font-bold transition"
+                className="px-4 py-2 rounded-md bg-gray-100 hover:bg-gray-200 text-gray-800 text-xs font-bold transition"
               >
                 Back to Home
               </Link>
@@ -236,85 +349,26 @@ export default function SportsCategoryPage() {
               </h2>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {sortedMatches.map((m, idx) => {
-                const isLive = m.status === 3;
-                const isUpcoming = m.status === 1;
-
-                return (
-                  <Link
-                    key={`${m.match_id}-${idx}`}
-                    to={`/match/${m.match_id}?tab=scorecard`}
-                    className="block bg-white p-4 rounded-2xl border border-gray-200/90 hover:border-red-300 hover:shadow-md hover:-translate-y-0.5 transition-[transform,box-shadow,border-color] duration-200 shadow-2xs group"
-                  >
-                    <div className="flex items-center justify-between text-[11px] mb-2.5 gap-2">
-                      <span className="font-semibold text-gray-500 truncate">
-                        {m.competition?.title || m.subtitle || m.format_str || 'Cricket Match'}
-                      </span>
-                      {isLive ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9.5px] font-bold uppercase bg-red-50 text-red-600 border border-red-200 shrink-0">
-                          <span className="w-1.5 h-1.5 rounded-full bg-red-600 animate-pulse" />
-                          LIVE
-                        </span>
-                      ) : isUpcoming ? (
-                        <span className="text-[10px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full shrink-0">
-                          Upcoming
-                        </span>
-                      ) : (
-                        <span className="text-[10px] font-bold text-gray-500 bg-gray-100 px-2 py-0.5 rounded-full shrink-0">
-                          Completed
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="space-y-2 py-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <TeamFlag
-                            teamName={m.teama?.name}
-                            shortName={m.teama?.short_name}
-                            logoUrl={m.teama?.logo_url}
-                            size="xs"
-                          />
-                          <span className="font-bold text-xs sm:text-sm text-gray-900 truncate">
-                            {m.teama?.name || m.teama?.short_name}
-                          </span>
-                        </div>
-                        <span className="font-live-score font-bold text-gray-950 text-sm shrink-0">
-                          {m.teama?.scores_full || m.teama?.scores || '—'}
-                        </span>
-                      </div>
-
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <TeamFlag
-                            teamName={m.teamb?.name}
-                            shortName={m.teamb?.short_name}
-                            logoUrl={m.teamb?.logo_url}
-                            size="xs"
-                          />
-                          <span className="font-bold text-xs sm:text-sm text-gray-900 truncate">
-                            {m.teamb?.name || m.teamb?.short_name}
-                          </span>
-                        </div>
-                        <span className="font-live-score font-bold text-gray-950 text-sm shrink-0">
-                          {m.teamb?.scores_full || m.teamb?.scores || '—'}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="mt-3 pt-2.5 border-t border-gray-100 flex items-center justify-between text-[11px] gap-2">
-                      <span className="text-slate-600 font-medium truncate">
-                        {m.status_note || m.equation || (isUpcoming ? m.date_start_ist : 'Full Match Details')}
-                      </span>
-                      <span className="text-red-600 group-hover:text-red-700 transition flex items-center gap-0.5 font-bold shrink-0">
-                        Scorecard <ChevronRight className="w-3.5 h-3.5" />
-                      </span>
-                    </div>
-                  </Link>
-                );
-              })}
-            </div>
+            {filteredMatches.length === 0 ? (
+              <div className="bg-white border border-gray-200 rounded-md p-8 text-center space-y-2.5">
+                <p className="text-sm font-bold text-gray-700 capitalize">
+                  No {matchStatusFilter === 'all' ? '' : `${matchStatusFilter} `}matches right now
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setMatchStatusFilter('all')}
+                  className="px-3.5 py-1.5 rounded-md bg-gray-900 hover:bg-gray-800 text-white text-xs font-bold transition cursor-pointer"
+                >
+                  Show all matches
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {filteredMatches.map((m) => (
+                  <MatchScoreCard key={m.match_id} match={m} className="w-full" />
+                ))}
+              </div>
+            )}
           </section>
         )}
 
@@ -332,7 +386,7 @@ export default function SportsCategoryPage() {
                   href={sanitizeHref(blog.original_url, '#')}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="group bg-white rounded-2xl shadow-2xs border border-gray-200/90 hover:border-red-300 overflow-hidden hover:shadow-md hover:-translate-y-0.5 transition-[transform,box-shadow,border-color] duration-200 flex flex-col justify-between"
+                  className="group bg-white rounded-md shadow-2xs border border-gray-200/90 hover:border-red-300 overflow-hidden hover:shadow-md transition-[box-shadow,border-color] duration-200 flex flex-col justify-between"
                 >
                   <div>
                     <div className="relative aspect-[16/9] bg-slate-900 overflow-hidden">
@@ -342,7 +396,7 @@ export default function SportsCategoryPage() {
                           alt={blog.title}
                           loading="lazy"
                           decoding="async"
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                          className="w-full h-full object-cover"
                         />
                       ) : (
                         <div className="w-full h-full bg-gradient-to-br from-[#0f172a] via-[#1e293b] to-red-900 flex items-center justify-center">
@@ -396,7 +450,7 @@ export default function SportsCategoryPage() {
                 return (
                   <div
                     key={video.id}
-                    className="group bg-white rounded-2xl shadow-2xs border border-gray-200/90 hover:border-red-300 overflow-hidden hover:shadow-md transition-[box-shadow,border-color] duration-200 flex flex-col justify-between"
+                    className="group bg-white rounded-md shadow-2xs border border-gray-200/90 hover:border-red-300 overflow-hidden hover:shadow-md transition-[box-shadow,border-color] duration-200 flex flex-col justify-between"
                   >
                     <div className="aspect-video overflow-hidden relative bg-slate-900">
                       {videoId && isPlaying ? (
@@ -419,12 +473,10 @@ export default function SportsCategoryPage() {
                             alt={video.title}
                             loading="lazy"
                             decoding="async"
-                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                            className="w-full h-full object-cover"
                           />
                           <div className="absolute inset-0 flex items-center justify-center bg-black/25 group-hover:bg-black/15 transition">
-                            <span className="w-11 h-11 rounded-full bg-red-600 text-white shadow-lg flex items-center justify-center group-hover:scale-110 transition-transform">
-                              <Play className="w-4 h-4 fill-white ml-0.5" />
-                            </span>
+                            <YouTubePlayLogo className="w-12 h-8.5 drop-shadow-lg" />
                           </div>
                         </button>
                       ) : (

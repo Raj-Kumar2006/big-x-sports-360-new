@@ -16,14 +16,16 @@ import {
   getFullMatchData,
   normalizeFullMatchPayload,
   invalidateLiveMatchCache,
+  publishLiveMatchSummary,
+  formatCompactScoreParts,
   getMatchInningsCommentary,
   getMatchOdds,
   getMatchStatusLabel,
-  getMatchStatusColor,
   formatMatchDate,
 } from '../services/cricketApi';
 import { subscribeToMatchLiveStream } from '../services/liveStreamService';
 import TeamFlag from '../components/common/TeamFlag';
+import { HighlightedStatusText } from '../components/common/MatchScoreCard';
 import PlayerStatsModal from '../components/common/PlayerStatsModal';
 import MatchStatsChartsPanel from '../components/match/MatchStatsChartsPanel';
 import LiveEventCelebration, { type LiveCelebrationEvent } from '../components/match/LiveEventCelebration';
@@ -53,12 +55,75 @@ function isRealDelivery(c: CommentaryItem): boolean {
 
 function isWicketEvent(c: CommentaryItem): boolean {
   if (isOverSummaryEvent(c)) return false;
-  return (
+  const scoreStr = String((c as any).score ?? '').trim().toLowerCase();
+  if (
     c.event === 'wicket' ||
     Boolean(c.noball_dismissal) ||
     Boolean((c as any).wicket_batsman_id) ||
-    /\b(wicket|bowled|caught|lbw|stumped|run out|hit wicket)\b/i.test(c.commentary || '')
-  );
+    scoreStr === 'w'
+  ) {
+    return true;
+  }
+  // Never match field positions like "mid wicket" or narrative "bowled a yorker";
+  // only check explicit outcome clause when structured event fields are absent.
+  if (!c.event && Number(c.run || 0) === 0 && !c.four && !c.six) {
+    const outcomeClause = ((c.commentary || '').split(',')[1] || '').trim().toLowerCase();
+    return /^out\b|^b\s|^c\s|^lbw\b|^st\s|^run out\b|^hit wicket\b/.test(outcomeClause);
+  }
+  return false;
+}
+
+function getDeliveryVisual(c: CommentaryItem) {
+  const isWicket = isWicketEvent(c);
+  const isSix = !isWicket && (Boolean(c.six) || Number(c.run) === 6);
+  const isFour = !isWicket && !isSix && (Boolean(c.four) || Number(c.run) === 4);
+  const runValue = c.run !== undefined && c.run !== null ? Number(c.run) : 0;
+  const isWide = Number(c.wide_run || 0) > 0;
+  const isNoBall = Number(c.noball_run || 0) > 0;
+  const isBye = Number(c.bye_run || 0) > 0;
+  const isLegBye = Number(c.legbye_run || 0) > 0;
+  const isExtra = isWide || isNoBall || isBye || isLegBye;
+  const isDot = !isWicket && !isExtra && runValue === 0;
+
+  const badgeLabel = isWicket
+    ? 'W'
+    : isWide
+      ? `${runValue > 1 ? runValue : ''}wd`
+      : isNoBall
+        ? `${runValue > 1 ? runValue : ''}nb`
+        : isLegBye
+          ? `${runValue}lb`
+          : isBye
+            ? `${runValue}b`
+            : isDot
+              ? '•'
+              : runValue;
+
+  const stripClass = isWicket
+    ? 'bg-red-600 text-white shadow-xs'
+    : isSix
+      ? 'bg-violet-600 text-white shadow-xs'
+      : isFour
+        ? 'bg-emerald-600 text-white shadow-xs'
+        : isExtra
+          ? 'bg-amber-100 text-amber-800 border border-amber-300/80'
+          : isDot
+            ? 'bg-white text-gray-500 border border-gray-200'
+            : 'bg-slate-900 text-white';
+
+  const feedClass = isWicket
+    ? 'bg-red-600 text-white shadow-xs ring-4 ring-red-100'
+    : isSix
+      ? 'bg-purple-600 text-white shadow-xs ring-4 ring-purple-100'
+      : isFour
+        ? 'bg-emerald-600 text-white shadow-xs ring-4 ring-emerald-100'
+        : isExtra
+          ? 'bg-amber-100 text-amber-800 font-numeric font-bold border border-amber-300'
+          : runValue > 0
+            ? 'bg-white text-gray-800 font-numeric font-bold border border-gray-300 shadow-2xs'
+            : 'bg-gray-100 text-gray-400 font-extrabold border border-gray-200';
+
+  return { isWicket, isSix, isFour, isExtra, runValue, badgeLabel, stripClass, feedClass };
 }
 
 function normalizeNewestFirst(items?: CommentaryItem[] | null): CommentaryItem[] {
@@ -175,6 +240,53 @@ function mergeLiveMatchData(prev: FullMatchData | null, incoming: FullMatchData)
   };
 }
 
+function renderCompactBroadcastScore(
+  rawScore?: string | null,
+  options: { isUpcoming?: boolean; yetToBat?: boolean; size?: 'mobile' | 'desktop'; alignRight?: boolean } = {}
+) {
+  const { isUpcoming = false, yetToBat = false, size = 'mobile', alignRight = true } = options;
+  const { previous, score, overs } = formatCompactScoreParts(rawScore);
+
+  if (!score) {
+    if (yetToBat || isUpcoming) {
+      return (
+        <span className={size === 'desktop' ? 'text-sm sm:text-base font-medium text-gray-500' : 'text-xs font-medium text-gray-500'}>
+          Yet to bat
+        </span>
+      );
+    }
+    return (
+      <span className={size === 'desktop' ? 'text-xl font-bold text-gray-400' : 'text-xs font-medium text-gray-400'}>
+        —
+      </span>
+    );
+  }
+
+  const prevCls =
+    size === 'desktop'
+      ? 'text-lg sm:text-xl font-semibold text-gray-500 whitespace-nowrap'
+      : 'text-xs font-semibold text-gray-500 whitespace-nowrap';
+  const mainCls =
+    size === 'desktop'
+      ? 'text-2xl sm:text-3xl font-black text-gray-950 whitespace-nowrap tracking-tight'
+      : 'text-[15px] font-extrabold text-gray-950 whitespace-nowrap';
+  const ovCls =
+    size === 'desktop'
+      ? 'text-xs sm:text-sm font-semibold text-gray-500 whitespace-nowrap'
+      : 'text-[11px] font-medium text-gray-500 whitespace-nowrap';
+
+  return (
+    <span
+      className={`inline-flex items-baseline gap-1.5 flex-wrap ${alignRight ? 'justify-end text-right' : 'justify-start md:justify-end'
+        }`}
+    >
+      {previous && <span className={prevCls}>{previous}</span>}
+      <span className={mainCls}>{score}</span>
+      {overs && <span className={ovCls}>{overs}</span>}
+    </span>
+  );
+}
+
 export default function MatchDetailPage() {
   const { matchId } = useParams<{ matchId: string }>();
   const [searchParams] = useSearchParams();
@@ -182,8 +294,8 @@ export default function MatchDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Main UI Tabs
-  const [activeTab, setActiveTab] = useState<'commentary' | 'scorecard' | 'stats' | 'playing11' | 'info'>('scorecard');
+  // Main UI Tabs (Live & Commentary first, Scorecard second)
+  const [activeTab, setActiveTab] = useState<'commentary' | 'scorecard' | 'stats' | 'playing11' | 'info'>('commentary');
   const [activeInnings, setActiveInnings] = useState(0);
 
   // Commentary Filter & Per-Inning Commentary API
@@ -329,6 +441,7 @@ export default function MatchDetailPage() {
   };
 
   const applyIncomingMatchData = (incoming: FullMatchData) => {
+    publishLiveMatchSummary(incoming);
     evaluateLiveCelebration(incoming);
     setData((prev) => mergeLiveMatchData(prev, incoming));
   };
@@ -361,7 +474,7 @@ export default function MatchDetailPage() {
           setActiveInnings(fullData.scorecard.innings.length - 1);
         }
 
-        // Determine active tab: query param or default to scorecard
+        // Determine active tab: query param or default to Live & Commentary
         const requestedTab = searchParams.get('tab');
         if (
           requestedTab === 'scorecard' ||
@@ -372,7 +485,7 @@ export default function MatchDetailPage() {
         ) {
           setActiveTab(requestedTab);
         } else {
-          setActiveTab('scorecard');
+          setActiveTab('commentary');
         }
       } catch (err: any) {
         if (!isMounted) return;
@@ -479,7 +592,7 @@ export default function MatchDetailPage() {
         .then((updated) => {
           if (active) applyIncomingMatchData(updated);
         })
-        .catch(() => {})
+        .catch(() => { })
         .finally(() => {
           fastSyncInFlight = false;
         });
@@ -518,7 +631,7 @@ export default function MatchDetailPage() {
       .then((res) => {
         if (active && res) setStreamOdds(res);
       })
-      .catch(() => {});
+      .catch(() => { });
     return () => {
       active = false;
     };
@@ -557,7 +670,7 @@ export default function MatchDetailPage() {
     [data?.live?.commentaries]
   );
 
-  // Show ONLY the current (latest) over's deliveries in chronological order — never mix in previous over balls
+  // Show ONLY the current (latest) over's deliveries in strict chronological order — never mix in previous over balls
   const currentOverBallsChrono = useMemo(() => {
     const latestDelivery = liveLatestCommentaries.find(isRealDelivery);
     if (!latestDelivery || latestDelivery.over === undefined || latestDelivery.over === null) {
@@ -566,7 +679,11 @@ export default function MatchDetailPage() {
     const targetOver = String(latestDelivery.over);
     return liveLatestCommentaries
       .filter((c) => isRealDelivery(c) && String(c.over) === targetOver)
-      .reverse();
+      .sort(
+        (a, b) =>
+          (Number(a.ball || 0) - Number(b.ball || 0)) ||
+          (Number(a.event_id || 0) - Number(b.event_id || 0))
+      );
   }, [liveLatestCommentaries]);
 
   const allCommentaries: CommentaryItem[] =
@@ -593,7 +710,7 @@ export default function MatchDetailPage() {
           </div>
 
           {/* Hero Match Header Skeleton */}
-          <div className="bg-white rounded-2xl border border-gray-200/80 p-5 sm:p-7 shadow-xs">
+          <div className="bg-white rounded-md border border-gray-200/80 p-5 sm:p-7 shadow-xs">
             <div className="flex items-center justify-between pb-4 border-b border-gray-100">
               <div className="h-4 w-48 bg-gray-200 rounded" />
               <div className="h-6 w-16 bg-gray-200 rounded-full" />
@@ -639,7 +756,7 @@ export default function MatchDetailPage() {
 
           {/* Content columns skeleton */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <div className="lg:col-span-8 bg-white rounded-2xl border border-gray-200 p-5 space-y-4">
+            <div className="lg:col-span-8 bg-white rounded-md border border-gray-200 p-5 space-y-4">
               <div className="h-6 w-40 bg-gray-200 rounded" />
               <div className="space-y-3 pt-2">
                 {[1, 2, 3, 4, 5, 6].map((i) => (
@@ -651,7 +768,7 @@ export default function MatchDetailPage() {
               </div>
             </div>
 
-            <div className="lg:col-span-4 bg-white rounded-2xl border border-gray-200 p-5 space-y-4">
+            <div className="lg:col-span-4 bg-white rounded-md border border-gray-200 p-5 space-y-4">
               <div className="h-6 w-32 bg-gray-200 rounded" />
               <div className="space-y-3 pt-2">
                 {[1, 2, 3, 4].map((i) => (
@@ -671,7 +788,7 @@ export default function MatchDetailPage() {
   if (error || !data || !data.match) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#f8fafc] px-4">
-        <div className="text-center max-w-md bg-white border border-gray-200 p-8 rounded-2xl shadow-sm">
+        <div className="text-center max-w-md bg-white border border-gray-200 p-8 rounded-md shadow-sm">
           <AlertCircle className="w-12 h-12 text-red-500 mx-auto mb-3" />
           <h2 className="text-lg font-bold text-gray-900 mb-2">Unable to Load Match</h2>
           <p className="text-gray-500 text-sm mb-6">{error || 'Match details could not be retrieved'}</p>
@@ -745,65 +862,92 @@ export default function MatchDetailPage() {
       <LiveEventCelebration event={celebrationEvent} />
       <div className="max-w-[1480px] mx-auto px-3 sm:px-5 lg:px-6 py-4 sm:py-6 space-y-4 sm:space-y-5">
         {/* ============================================================ */}
-        {/* 1A. MOBILE MATCH CARD (Clean Compact CricRocket Style)       */}
+        {/* 1A. MOBILE MATCH CARD (Compact Broadcast Style, Minimal Radius) */}
         {/* ============================================================ */}
-        <div className="sm:hidden bg-white border border-gray-200 rounded-2xl p-4 shadow-xs">
-          {/* Subtitle / Venue & Status */}
-          <div className="text-[11px] font-semibold text-gray-500 mb-2 flex items-center justify-between">
-            <span className="truncate max-w-[220px]">
-              {match.title || match.subtitle || match.competition?.title} {match.venue?.name ? `• ${match.venue.name}` : ''}
+        <div className="sm:hidden bg-white border border-gray-200/90 rounded-md p-3.5 shadow-xs space-y-2.5">
+          {/* Header: Competition / Format & Live Badge */}
+          <div className="flex items-center justify-between gap-2 min-h-[20px]">
+            <span className="text-[11px] font-semibold text-gray-600 truncate min-w-0">
+              {match.title || match.subtitle || match.competition?.title}
+              {match.venue?.name ? ` · ${match.venue.name}` : ''}
             </span>
             {isLive ? (
-              <span className="px-2 py-0.5 rounded text-[10px] font-black uppercase text-red-600 bg-red-50 border border-red-200 flex items-center gap-1 shrink-0">
-                <span className="w-1.5 h-1.5 rounded-full bg-red-600 animate-pulse" /> LIVE
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9.5px] font-bold uppercase tracking-wider text-white bg-[#0f7b3f] shrink-0">
+                <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+                LIVE
               </span>
             ) : (
-              <span className="text-[10.5px] font-bold text-gray-500 shrink-0">
+              <span
+                className={`text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0 ${isUpcoming ? 'bg-[#eef2f8] text-[#1e40af]' : 'bg-gray-100 text-gray-700'
+                  }`}
+              >
                 {getMatchStatusLabel(match.status)}
               </span>
             )}
           </div>
 
-          {/* Team A Row */}
-          <div className="flex items-center justify-between py-1.5">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <TeamFlag
-                teamName={match.teama?.name}
-                shortName={match.teama?.short_name}
-                logoUrl={match.teama?.logo_url}
-                size="sm"
-              />
-              <span className="font-black text-sm text-gray-900 tracking-tight">
-                {match.teama?.short_name || match.teama?.name}
-              </span>
+          <div className="space-y-1.5">
+            {/* Team A Row */}
+            <div className="flex items-center justify-between gap-3 min-h-[24px]">
+              <div className="flex items-center gap-2 min-w-0 shrink-0">
+                <TeamFlag
+                  teamName={match.teama?.name}
+                  shortName={match.teama?.short_name}
+                  logoUrl={match.teama?.logo_url}
+                  size="sm"
+                />
+                <span className="font-bold text-sm text-gray-900 tracking-tight">
+                  {match.teama?.short_name || match.teama?.name}
+                </span>
+              </div>
+              <div className="font-numeric leading-none">
+                {renderCompactBroadcastScore(
+                  match.teama?.scores_full ||
+                  (match.teama?.scores && match.teama?.overs
+                    ? `${match.teama.scores} (${match.teama.overs} ov)`
+                    : match.teama?.scores),
+                  {
+                    isUpcoming,
+                    yetToBat: isLive && !(match.teama?.scores_full || match.teama?.scores) && Boolean(match.teamb?.scores_full || match.teamb?.scores),
+                    size: 'mobile',
+                  }
+                )}
+              </div>
             </div>
-            <div className="font-extrabold text-sm text-gray-950 font-numeric">
-              {match.teama?.scores_full || match.teama?.scores || (isUpcoming ? 'Yet to bat' : '—')}
-            </div>
-          </div>
 
-          {/* Team B Row */}
-          <div className="flex items-center justify-between py-1.5">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <TeamFlag
-                teamName={match.teamb?.name}
-                shortName={match.teamb?.short_name}
-                logoUrl={match.teamb?.logo_url}
-                size="sm"
-              />
-              <span className="font-black text-sm text-gray-900 tracking-tight">
-                {match.teamb?.short_name || match.teamb?.name}
-              </span>
-            </div>
-            <div className="font-extrabold text-sm text-gray-950 font-numeric">
-              {match.teamb?.scores_full || match.teamb?.scores || (isUpcoming ? 'Yet to bat' : '—')}
+            {/* Team B Row */}
+            <div className="flex items-center justify-between gap-3 min-h-[24px]">
+              <div className="flex items-center gap-2 min-w-0 shrink-0">
+                <TeamFlag
+                  teamName={match.teamb?.name}
+                  shortName={match.teamb?.short_name}
+                  logoUrl={match.teamb?.logo_url}
+                  size="sm"
+                />
+                <span className="font-bold text-sm text-gray-900 tracking-tight">
+                  {match.teamb?.short_name || match.teamb?.name}
+                </span>
+              </div>
+              <div className="font-numeric leading-none">
+                {renderCompactBroadcastScore(
+                  match.teamb?.scores_full ||
+                  (match.teamb?.scores && match.teamb?.overs
+                    ? `${match.teamb.scores} (${match.teamb.overs} ov)`
+                    : match.teamb?.scores),
+                  {
+                    isUpcoming,
+                    yetToBat: isLive && !(match.teamb?.scores_full || match.teamb?.scores) && Boolean(match.teama?.scores_full || match.teama?.scores),
+                    size: 'mobile',
+                  }
+                )}
+              </div>
             </div>
           </div>
 
           {/* Result / Equation */}
           {(match.equation || match.status_note) && (
-            <div className="mt-2.5 pt-2 border-t border-gray-100 text-xs font-semibold text-gray-700">
-              {match.equation || match.status_note}
+            <div className="pt-2 border-t border-gray-100 text-[11.5px] font-normal text-gray-700">
+              <HighlightedStatusText text={match.equation || match.status_note} />
             </div>
           )}
         </div>
@@ -811,7 +955,7 @@ export default function MatchDetailPage() {
         {/* ============================================================ */}
         {/* 1B. DESKTOP MATCH HEADER HERO BANNER (Full Broadcast View)    */}
         {/* ============================================================ */}
-        <div className="hidden sm:block bg-white border border-gray-200 rounded-2xl shadow-xs overflow-hidden">
+        <div className="hidden sm:block bg-white border border-gray-200 rounded-md shadow-xs overflow-hidden">
           <div className="p-5 sm:p-6 md:p-7">
             {/* Competition Title & Match Status */}
             <div className="flex flex-wrap items-center justify-between gap-3 mb-5 pb-3.5 border-b border-gray-100">
@@ -835,18 +979,26 @@ export default function MatchDetailPage() {
               </div>
 
               <div className="flex items-center gap-2">
-                <span
-                  className={`text-xs font-extrabold px-3 py-1 rounded-md ${getMatchStatusColor(match.status)}`}
-                >
-                  {getMatchStatusLabel(match.status)}
-                </span>
+                {isLive ? (
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider text-white bg-[#0f7b3f] shrink-0">
+                    <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+                    LIVE
+                  </span>
+                ) : (
+                  <span
+                    className={`text-xs font-bold px-2.5 py-1 rounded-full shrink-0 ${isUpcoming ? 'bg-[#eef2f8] text-[#1e40af]' : 'bg-gray-100 text-gray-700'
+                      }`}
+                  >
+                    {match.status === 2 ? 'Result' : getMatchStatusLabel(match.status)}
+                  </span>
+                )}
               </div>
             </div>
 
             {/* Teams, Rectangular Flags, and Scores */}
-            <div className="grid grid-cols-1 md:grid-cols-5 gap-6 items-center py-1">
+            <div className="grid grid-cols-1 md:grid-cols-11 gap-4 md:gap-5 items-center py-1">
               {/* Team A */}
-              <div className="md:col-span-2 flex items-center gap-4">
+              <div className="md:col-span-5 flex items-center gap-3.5">
                 <TeamFlag
                   teamName={match.teama?.name}
                   shortName={match.teama?.short_name}
@@ -857,12 +1009,20 @@ export default function MatchDetailPage() {
                   <h2 className="text-base sm:text-lg font-black text-gray-900 truncate">
                     {match.teama?.name}
                   </h2>
-                  <div className="text-2xl sm:text-3xl font-black text-gray-900 tracking-tight mt-0.5 font-numeric">
-                    {match.teama?.scores_full || match.teama?.scores || (isUpcoming ? 'Yet to bat' : '—')}
+                  <div className="mt-1 font-numeric leading-none">
+                    {renderCompactBroadcastScore(
+                      match.teama?.scores_full ||
+                      (match.teama?.scores && match.teama?.overs
+                        ? `${match.teama.scores} (${match.teama.overs} ov)`
+                        : match.teama?.scores),
+                      {
+                        isUpcoming,
+                        yetToBat: isLive && !(match.teama?.scores_full || match.teama?.scores) && Boolean(match.teamb?.scores_full || match.teamb?.scores),
+                        size: 'desktop',
+                        alignRight: false,
+                      }
+                    )}
                   </div>
-                  {match.teama?.overs && !match.teama?.scores_full?.includes('ov') && (
-                    <span className="text-xs text-gray-500 font-semibold font-numeric">({match.teama.overs} ov)</span>
-                  )}
                 </div>
               </div>
 
@@ -870,24 +1030,32 @@ export default function MatchDetailPage() {
               <div className="md:col-span-1 text-center py-2 md:py-0 border-y md:border-y-0 md:border-x border-gray-100 flex flex-col items-center justify-center">
                 <span className="text-xs font-black text-gray-400 tracking-widest uppercase">VS</span>
                 {isLive && (
-                  <span className="text-[10px] text-red-600 font-extrabold flex items-center gap-1 mt-1">
+                  <span className="text-[10px] text-[#0f7b3f] font-extrabold flex items-center gap-1 mt-1">
                     <Radio className="w-3 h-3 animate-pulse" /> LIVE
                   </span>
                 )}
               </div>
 
               {/* Team B */}
-              <div className="md:col-span-2 flex items-center justify-start md:justify-end gap-4 text-left md:text-right">
+              <div className="md:col-span-5 flex items-center justify-start md:justify-end gap-3.5 text-left md:text-right">
                 <div className="min-w-0 order-2 md:order-1">
                   <h2 className="text-base sm:text-lg font-black text-gray-900 truncate">
                     {match.teamb?.name}
                   </h2>
-                  <div className="text-2xl sm:text-3xl font-black text-gray-900 tracking-tight mt-0.5 font-numeric">
-                    {match.teamb?.scores_full || match.teamb?.scores || (isUpcoming ? 'Yet to bat' : '—')}
+                  <div className="mt-1 font-numeric leading-none">
+                    {renderCompactBroadcastScore(
+                      match.teamb?.scores_full ||
+                      (match.teamb?.scores && match.teamb?.overs
+                        ? `${match.teamb.scores} (${match.teamb.overs} ov)`
+                        : match.teamb?.scores),
+                      {
+                        isUpcoming,
+                        yetToBat: isLive && !(match.teamb?.scores_full || match.teamb?.scores) && Boolean(match.teama?.scores_full || match.teama?.scores),
+                        size: 'desktop',
+                        alignRight: false,
+                      }
+                    )}
                   </div>
-                  {match.teamb?.overs && !match.teamb?.scores_full?.includes('ov') && (
-                    <span className="text-xs text-gray-500 font-semibold font-numeric">({match.teamb.overs} ov)</span>
-                  )}
                 </div>
                 <TeamFlag
                   teamName={match.teamb?.name}
@@ -901,9 +1069,12 @@ export default function MatchDetailPage() {
 
             {/* Match Equation or Status Note */}
             {(match.equation || match.status_note) && (
-              <div className="mt-5 p-3 rounded-xl bg-slate-900 text-white text-center shadow-xs">
-                <p className="text-xs sm:text-sm font-bold tracking-tight">
-                  {match.equation || match.status_note}
+              <div className="mt-5 p-3 rounded-md bg-slate-900 text-white text-center shadow-xs">
+                <p className="text-xs sm:text-sm font-medium text-slate-200 tracking-tight">
+                  <HighlightedStatusText
+                    text={match.equation || match.status_note}
+                    highlightClassName="font-extrabold text-white"
+                  />
                 </p>
               </div>
             )}
@@ -938,7 +1109,7 @@ export default function MatchDetailPage() {
         {/* 2. LIVE MATCH SITUATION (Modern Clean Streamlined Widget)    */}
         {/* ============================================================ */}
         {isLive && live && (
-          <div className="bg-white border border-gray-200 rounded-2xl overflow-hidden shadow-xs">
+          <div className="bg-white border border-gray-200 rounded-md overflow-hidden shadow-xs">
             {/* Top Bar: Team, Inning, Score & Key Rates */}
             <div className="p-3.5 sm:p-4 bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 text-white flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
@@ -1001,7 +1172,7 @@ export default function MatchDetailPage() {
                       return (
                         <div
                           key={idx}
-                          className={`grid grid-cols-12 gap-1 px-2.5 py-2 rounded-xl items-center transition ${isStriker ? 'bg-red-50/40 border border-red-100/80' : 'bg-gray-50/60 border border-transparent'
+                          className={`grid grid-cols-12 gap-1 px-2.5 py-2 rounded-md items-center transition ${isStriker ? 'bg-red-50/40 border border-red-100/80' : 'bg-gray-50/60 border border-transparent'
                             }`}
                         >
                           <div className="col-span-6 sm:col-span-5 min-w-0 pr-1">
@@ -1056,7 +1227,7 @@ export default function MatchDetailPage() {
                         ? live.bowlers.find((b) => String(b.bowler_id) === String(latestBall.bowler_id))
                         : undefined) || live.bowlers[0];
                     return (
-                      <div className="grid grid-cols-12 gap-1 px-2.5 py-2 rounded-xl items-center bg-white border border-gray-200/70 shadow-2xs">
+                      <div className="grid grid-cols-12 gap-1 px-2.5 py-2 rounded-md items-center bg-white border border-gray-200/70 shadow-2xs">
                         <div className="col-span-6 sm:col-span-5 min-w-0 pr-1">
                           <button
                             type="button"
@@ -1096,90 +1267,150 @@ export default function MatchDetailPage() {
                   : currentOverBallsChrono[0]?.over;
 
                 const latestComm = currentOverBallsChrono[currentOverBallsChrono.length - 1];
+                const latestVisual = latestComm ? getDeliveryVisual(latestComm) : null;
+                const legalBallsBowled = currentOverBallsChrono.filter(
+                  (c) => Number(c.wide_run || 0) === 0 && Number(c.noball_run || 0) === 0
+                ).length;
+                const remainingBalls = Math.max(0, 6 - legalBallsBowled);
 
                 return (
-                  <div className="px-3.5 sm:px-5 py-3 bg-gradient-to-r from-slate-50 via-white to-slate-50 border-t border-gray-100 space-y-2">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                      <div className="flex items-center gap-2 shrink-0">
-                        <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-gray-800 uppercase tracking-[0.06em]">
-                          <span className="w-1.5 h-1.5 rounded-full bg-red-600 animate-pulse" />
-                          This Over
-                        </span>
-                        <span className="px-2 py-0.5 rounded-full bg-slate-100 border border-slate-200/80 text-[10.5px] font-bold text-slate-700 font-numeric">
-                          {overRuns} {overRuns === 1 ? 'Run' : 'Runs'}
-                          {overWickets > 0 ? ` • ${overWickets} Wkt` : ''}
-                        </span>
-                      </div>
-
-                      <div className="flex items-center gap-2 overflow-x-auto scrollbar-hide py-1 px-1">
-                        <div className="inline-flex items-center gap-1.5 bg-white border border-gray-200/90 rounded-full pl-2.5 pr-1.5 py-1 shadow-2xs shrink-0">
-                          <span className="text-[10px] font-extrabold text-gray-400 uppercase tracking-wider font-numeric pr-1 border-r border-gray-200">
-                            Ov {displayOverNumber}
+                  <div className="px-3.5 sm:px-4 py-3 bg-gray-50/75 border-t border-gray-200/80 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2.5">
+                      <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 min-w-0">
+                        <div className="inline-flex items-center gap-1.5 shrink-0">
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full ${
+                              remainingBalls === 0 ? 'bg-emerald-600' : 'bg-red-600 animate-pulse'
+                            }`}
+                          />
+                          <span className="text-[11px] font-extrabold text-gray-900 uppercase tracking-wider font-numeric">
+                            Over {displayOverNumber}
                           </span>
+                        </div>
 
-                          <div className="flex items-center gap-1">
-                            {currentOverBallsChrono.map((c, bIdx) => {
-                              const isLatestBall = bIdx === currentOverBallsChrono.length - 1;
-                              const isWicket = isWicketEvent(c);
-                              const isSix = c.six || c.run === 6;
-                              const isFour = c.four || c.run === 4;
-                              const runValue = c.run !== undefined && c.run !== null ? c.run : 0;
-                              const isWide = Number(c.wide_run || 0) > 0;
-                              const isNoBall = Number(c.noball_run || 0) > 0;
-                              const isBye = Number(c.bye_run || 0) > 0;
-                              const isLegBye = Number(c.legbye_run || 0) > 0;
-                              const isExtra = isWide || isNoBall || isBye || isLegBye;
-                              const isDot =
-                                !isWicket && !isExtra && (runValue === 0 || String(runValue) === '0');
+                        <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide px-2 py-2 -my-2">
+                          {currentOverBallsChrono.map((c, bIdx) => {
+                            const isLatestBall = bIdx === currentOverBallsChrono.length - 1;
+                            const { badgeLabel, stripClass, isWicket, isSix, isFour } =
+                              getDeliveryVisual(c);
+                            const haloColor = isWicket
+                              ? 'bg-red-500'
+                              : isSix
+                                ? 'bg-violet-500'
+                                : isFour
+                                  ? 'bg-emerald-500'
+                                  : 'bg-slate-500';
+                            const latestRing = isWicket
+                              ? 'ring-2 ring-red-500/75 ring-offset-1'
+                              : isSix
+                                ? 'ring-2 ring-violet-500/75 ring-offset-1'
+                                : isFour
+                                  ? 'ring-2 ring-emerald-500/75 ring-offset-1'
+                                  : 'ring-2 ring-slate-900/35 ring-offset-1';
 
-                              const badgeLabel = isWicket
-                                ? 'W'
-                                : isWide
-                                  ? `${Number(runValue) > 1 ? runValue : ''}wd`
-                                  : isNoBall
-                                    ? `${Number(runValue) > 1 ? runValue : ''}nb`
-                                    : isLegBye
-                                      ? `${runValue}lb`
-                                      : isBye
-                                        ? `${runValue}b`
-                                        : isDot
-                                          ? '•'
-                                          : runValue;
-
-                              const ballClass = isWicket
-                                ? 'bg-red-600 text-white shadow-xs'
-                                : isSix
-                                  ? 'bg-violet-600 text-white shadow-xs'
-                                  : isFour
-                                    ? 'bg-emerald-600 text-white shadow-xs'
-                                    : isExtra
-                                      ? 'bg-amber-100 text-amber-800 border border-amber-300/80'
-                                      : isDot
-                                        ? 'bg-slate-100 text-slate-500'
-                                        : 'bg-slate-800 text-white';
-
-                              return (
+                            return (
+                              <span
+                                key={c.event_id || `${c.over}_${c.ball}_${bIdx}`}
+                                style={{ animationDelay: `${Math.min(bIdx, 8) * 60}ms` }}
+                                title={`Over ${c.over}.${c.ball}: ${c.commentary || ''}`}
+                                className="relative inline-flex items-center justify-center shrink-0 animate-ball-pop"
+                              >
+                                {isLatestBall && (
+                                  <span
+                                    aria-hidden="true"
+                                    className={`pointer-events-none absolute inset-0 rounded-[5px] animate-ball-halo ${haloColor}`}
+                                  />
+                                )}
                                 <span
-                                  key={c.event_id || `${c.over}_${c.ball}_${bIdx}`}
-                                  title={`Over ${c.over}.${c.ball}: ${c.commentary || ''}`}
-                                  className={`min-w-[24px] h-6 px-1 rounded-full inline-flex items-center justify-center text-[10.5px] font-extrabold font-numeric ${ballClass} ${isLatestBall ? 'outline-2 outline-offset-1 outline-red-500/70' : ''
-                                    }`}
+                                  className={`relative z-10 min-w-[26px] h-[26px] px-1.5 rounded-[5px] inline-flex items-center justify-center text-[11px] font-extrabold font-numeric ${stripClass} ${
+                                    isLatestBall ? latestRing : ''
+                                  }`}
                                 >
-                                  {badgeLabel}
+                                  {badgeLabel === '•' ? (
+                                    <span className="w-1.5 h-1.5 rounded-full bg-slate-500" />
+                                  ) : (
+                                    badgeLabel
+                                  )}
                                 </span>
-                              );
-                            })}
-                          </div>
+                              </span>
+                            );
+                          })}
+
+                          {Array.from({ length: remainingBalls }).map((_, emptyIdx) => (
+                            <span
+                              key={`rem-${emptyIdx}`}
+                              aria-hidden="true"
+                              className="w-[26px] h-[26px] rounded-[5px] border border-dashed border-gray-300/80 bg-white/50 inline-flex items-center justify-center shrink-0"
+                            >
+                              <span className="w-1 h-1 rounded-full bg-gray-300" />
+                            </span>
+                          ))}
+                        </div>
+
+                        <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white border border-gray-200 text-[11px] font-numeric shrink-0">
+                          <span className="text-gray-500 font-semibold">This Over:</span>
+                          <span className="font-extrabold text-gray-950">
+                            {overRuns} {overRuns === 1 ? 'Run' : 'Runs'}
+                          </span>
+                          {overWickets > 0 && (
+                            <span className="font-extrabold text-red-600">
+                              • {overWickets} Wkt
+                            </span>
+                          )}
                         </div>
                       </div>
+
+                      <span className="text-[10.5px] font-bold uppercase tracking-wider text-gray-500 font-numeric shrink-0">
+                        {remainingBalls === 0
+                          ? 'Over Complete'
+                          : `${remainingBalls} ${remainingBalls === 1 ? 'ball' : 'balls'} left`}
+                      </span>
                     </div>
 
                     {latestComm?.commentary && (
-                      <div className="text-[11px] text-gray-500 truncate flex items-center gap-1.5 pt-0.5">
-                        <span className="font-bold text-red-600 font-numeric shrink-0">
-                          {latestComm.over}.{latestComm.ball}
-                        </span>
-                        <span className="truncate text-gray-600">{latestComm.commentary}</span>
+                      <div
+                        key={`latest-${latestComm.event_id || `${latestComm.over}_${latestComm.ball}`}`}
+                        className="flex items-start gap-2 bg-white border border-gray-200/80 rounded-md px-3 py-2 text-xs animate-comm-in"
+                      >
+                        <div className="inline-flex items-center gap-1.5 shrink-0 pt-0.5">
+                          <span className="font-extrabold text-red-600 font-numeric">
+                            {latestComm.over}.{latestComm.ball}
+                          </span>
+                          {latestVisual?.isWicket ? (
+                            <span className="px-1.5 py-0.5 rounded bg-red-600 text-white text-[9.5px] font-black uppercase tracking-wider leading-none">
+                              WICKET
+                            </span>
+                          ) : latestVisual?.isSix ? (
+                            <span className="px-1.5 py-0.5 rounded bg-violet-600 text-white text-[9.5px] font-black uppercase tracking-wider leading-none">
+                              SIX
+                            </span>
+                          ) : latestVisual?.isFour ? (
+                            <span className="px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[9.5px] font-black uppercase tracking-wider leading-none">
+                              FOUR
+                            </span>
+                          ) : null}
+                        </div>
+                        <p className="text-gray-700 leading-relaxed line-clamp-2">
+                          {(() => {
+                            const parsed = parseDeliveryCommentary(latestComm.commentary || '');
+                            if (parsed.bowler && parsed.batsman) {
+                              const afterComma = (latestComm.commentary || '')
+                                .split(',')
+                                .slice(1)
+                                .join(',')
+                                .trim();
+                              return (
+                                <>
+                                  <strong className="font-bold text-gray-950">
+                                    {parsed.bowler} to {parsed.batsman}
+                                  </strong>
+                                  {afterComma ? `, ${afterComma}` : ''}
+                                </>
+                              );
+                            }
+                            return latestComm.commentary;
+                          })()}
+                        </p>
                       </div>
                     )}
                   </div>
@@ -1211,72 +1442,84 @@ export default function MatchDetailPage() {
           const pctD = sum > 0 ? Math.round((rawD / sum) * 100) : 0;
           const pctB = sum > 0 ? Math.max(0, 100 - pctA - pctD) : 0;
 
+          const oddsItems = [
+            {
+              key: 'teama',
+              label: match.teama?.short_name || 'Team A',
+              back: mOdds.teama?.back,
+              lay: mOdds.teama?.lay,
+            },
+            ...(mOdds.draw && backDraw > 0
+              ? [
+                {
+                  key: 'draw',
+                  label: 'Draw',
+                  back: mOdds.draw?.back,
+                  lay: mOdds.draw?.lay,
+                },
+              ]
+              : []),
+            {
+              key: 'teamb',
+              label: match.teamb?.short_name || 'Team B',
+              back: mOdds.teamb?.back,
+              lay: mOdds.teamb?.lay,
+            },
+          ];
+
           return (
-            <div className="bg-white border border-gray-200 rounded-2xl p-3.5 sm:p-4 shadow-xs flex flex-col gap-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="bg-white border border-gray-200 rounded-md p-3.5 sm:p-4 shadow-xs space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
                 <div className="flex items-center gap-2">
-                  <span className="w-7 h-7 rounded-lg bg-red-50 border border-red-100 flex items-center justify-center">
-                    <TrendingUp className="w-3.5 h-3.5 text-red-600" />
-                  </span>
-                  <span className="text-xs sm:text-sm font-extrabold text-gray-900">
-                    Match Odds &amp; Win Probability
+                  <TrendingUp className="w-4 h-4 text-red-600 shrink-0" />
+                  <span className="text-xs sm:text-sm font-extrabold text-gray-900 tracking-tight">
+                    Win Probability &amp; Match Odds
                   </span>
                 </div>
 
-                <div className="flex items-center gap-2 flex-wrap">
-                  <div className="inline-flex items-center gap-1.5 bg-blue-50/70 border border-blue-200/80 rounded-lg px-2.5 py-1 text-xs font-numeric">
-                    <span className="font-extrabold text-gray-900">
-                      {match.teama?.short_name || 'Team A'}
-                    </span>
-                    <span className="px-1.5 py-0.5 rounded bg-sky-600 text-white font-bold text-[11px]">
-                      {mOdds.teama?.back || '—'}
-                    </span>
-                    <span className="px-1.5 py-0.5 rounded bg-rose-500 text-white font-bold text-[11px]">
-                      {mOdds.teama?.lay || '—'}
-                    </span>
-                  </div>
-
-                  {mOdds.draw && backDraw > 0 && (
-                    <div className="inline-flex items-center gap-1.5 bg-gray-50 border border-gray-200 rounded-lg px-2.5 py-1 text-xs font-numeric">
-                      <span className="font-bold text-gray-700">Draw</span>
-                      <span className="px-1.5 py-0.5 rounded bg-sky-600 text-white font-bold text-[11px]">
-                        {mOdds.draw?.back || '—'}
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {oddsItems.map((item) => (
+                    <div
+                      key={item.key}
+                      className="inline-flex items-center gap-1.5 bg-gray-50 border border-gray-200 rounded-md px-2 py-1 text-[11px] font-numeric"
+                    >
+                      <span className="font-bold text-gray-900 pr-0.5">{item.label}</span>
+                      <span className="px-1.5 py-0.5 rounded-[4px] bg-sky-50 text-sky-700 border border-sky-200/80 font-bold min-w-[30px] text-center">
+                        {item.back || '—'}
                       </span>
-                      <span className="px-1.5 py-0.5 rounded bg-rose-500 text-white font-bold text-[11px]">
-                        {mOdds.draw?.lay || '—'}
+                      <span className="px-1.5 py-0.5 rounded-[4px] bg-rose-50 text-rose-700 border border-rose-200/80 font-bold min-w-[30px] text-center">
+                        {item.lay || '—'}
                       </span>
                     </div>
-                  )}
-
-                  <div className="inline-flex items-center gap-1.5 bg-red-50/70 border border-red-200/80 rounded-lg px-2.5 py-1 text-xs font-numeric">
-                    <span className="font-extrabold text-gray-900">
-                      {match.teamb?.short_name || 'Team B'}
-                    </span>
-                    <span className="px-1.5 py-0.5 rounded bg-sky-600 text-white font-bold text-[11px]">
-                      {mOdds.teamb?.back || '—'}
-                    </span>
-                    <span className="px-1.5 py-0.5 rounded bg-rose-500 text-white font-bold text-[11px]">
-                      {mOdds.teamb?.lay || '—'}
-                    </span>
-                  </div>
+                  ))}
                 </div>
               </div>
 
               {sum > 0 && (
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between text-[11px] font-bold font-numeric">
-                    <span className="text-blue-700">
-                      {match.teama?.short_name || 'Team A'} {pctA}%
+                <div className="space-y-1.5 pt-0.5">
+                  <div className="flex items-center justify-between text-[11px] font-numeric">
+                    <span className="inline-flex items-center gap-1.5 text-gray-700">
+                      <span className="w-2 h-2 rounded-xs bg-blue-600 shrink-0" />
+                      <span className="font-semibold">{match.teama?.short_name || 'Team A'}</span>
+                      <strong className="font-extrabold text-gray-950">{pctA}%</strong>
                     </span>
-                    {pctD > 0 && <span className="text-gray-500">Draw {pctD}%</span>}
-                    <span className="text-red-600">
-                      {match.teamb?.short_name || 'Team B'} {pctB}%
+                    {pctD > 0 && (
+                      <span className="inline-flex items-center gap-1.5 text-gray-600">
+                        <span className="w-2 h-2 rounded-xs bg-slate-300 shrink-0" />
+                        <span className="font-semibold">Draw</span>
+                        <strong className="font-extrabold text-gray-900">{pctD}%</strong>
+                      </span>
+                    )}
+                    <span className="inline-flex items-center gap-1.5 text-gray-700">
+                      <span className="w-2 h-2 rounded-xs bg-red-600 shrink-0" />
+                      <span className="font-semibold">{match.teamb?.short_name || 'Team B'}</span>
+                      <strong className="font-extrabold text-gray-950">{pctB}%</strong>
                     </span>
                   </div>
-                  <div className="h-2 w-full rounded-full overflow-hidden flex bg-gray-100">
+                  <div className="h-2 w-full rounded-[4px] overflow-hidden flex gap-0.5 bg-gray-100">
                     <div style={{ width: `${pctA}%` }} className="bg-blue-600 transition-all duration-300" />
                     {pctD > 0 && (
-                      <div style={{ width: `${pctD}%` }} className="bg-gray-400 transition-all duration-300" />
+                      <div style={{ width: `${pctD}%` }} className="bg-slate-300 transition-all duration-300" />
                     )}
                     <div style={{ width: `${pctB}%` }} className="bg-red-600 transition-all duration-300" />
                   </div>
@@ -1289,53 +1532,30 @@ export default function MatchDetailPage() {
         {/* ============================================================ */}
         {/* 3. SECTION NAVIGATION TABS (Consistent font-bold, zero shift) */}
         {/* ============================================================ */}
-        <div className="border-b border-gray-200 bg-white sm:bg-transparent -mx-3 px-3 sm:mx-0 sm:px-0">
-          <div className="flex flex-wrap sm:flex-nowrap items-center gap-x-5 gap-y-1 sm:gap-8 text-xs sm:text-sm font-bold">
-            <button
-              onClick={() => setActiveTab('scorecard')}
-              className={`py-2.5 relative whitespace-nowrap shrink-0 transition-colors cursor-pointer ${activeTab === 'scorecard'
-                ? 'text-red-600 after:content-[""] after:absolute after:bottom-0 after:left-0 after:right-0 after:h-[2.5px] after:bg-red-600'
-                : 'text-gray-500 hover:text-gray-900'
+        <div className="border-b border-gray-200 bg-white sm:bg-transparent -mx-3 sm:mx-0">
+          <div className="flex flex-nowrap items-center gap-5 sm:gap-8 px-3 sm:px-0 overflow-x-auto scrollbar-hide touch-pan-x text-xs sm:text-sm font-bold">
+            {(
+              [
+                { id: 'commentary', label: 'Live & Commentary' },
+                { id: 'scorecard', label: 'Scorecard' },
+                { id: 'stats', label: 'Stats & Charts' },
+                { id: 'playing11', label: 'Playing XI' },
+                { id: 'info', label: 'Match Info' },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={`py-2.5 relative whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                  activeTab === tab.id
+                    ? 'text-red-600 after:content-[""] after:absolute after:bottom-0 after:left-0 after:right-0 after:h-[2.5px] after:bg-red-600'
+                    : 'text-gray-500 hover:text-gray-900'
                 }`}
-            >
-              Scorecard
-            </button>
-            <button
-              onClick={() => setActiveTab('commentary')}
-              className={`py-2.5 relative whitespace-nowrap shrink-0 transition-colors cursor-pointer ${activeTab === 'commentary'
-                ? 'text-red-600 after:content-[""] after:absolute after:bottom-0 after:left-0 after:right-0 after:h-[2.5px] after:bg-red-600'
-                : 'text-gray-500 hover:text-gray-900'
-                }`}
-            >
-              Live &amp; Commentary
-            </button>
-            <button
-              onClick={() => setActiveTab('stats')}
-              className={`py-2.5 relative whitespace-nowrap shrink-0 transition-colors cursor-pointer ${activeTab === 'stats'
-                ? 'text-red-600 after:content-[""] after:absolute after:bottom-0 after:left-0 after:right-0 after:h-[2.5px] after:bg-red-600'
-                : 'text-gray-500 hover:text-gray-900'
-                }`}
-            >
-              Stats &amp; Charts
-            </button>
-            <button
-              onClick={() => setActiveTab('playing11')}
-              className={`py-2.5 relative whitespace-nowrap shrink-0 transition-colors cursor-pointer ${activeTab === 'playing11'
-                ? 'text-red-600 after:content-[""] after:absolute after:bottom-0 after:left-0 after:right-0 after:h-[2.5px] after:bg-red-600'
-                : 'text-gray-500 hover:text-gray-900'
-                }`}
-            >
-              Playing XI
-            </button>
-            <button
-              onClick={() => setActiveTab('info')}
-              className={`py-2.5 relative whitespace-nowrap shrink-0 transition-colors cursor-pointer ${activeTab === 'info'
-                ? 'text-red-600 after:content-[""] after:absolute after:bottom-0 after:left-0 after:right-0 after:h-[2.5px] after:bg-red-600'
-                : 'text-gray-500 hover:text-gray-900'
-                }`}
-            >
-              Match Info
-            </button>
+              >
+                {tab.label}
+              </button>
+            ))}
           </div>
         </div>
 
@@ -1360,9 +1580,9 @@ export default function MatchDetailPage() {
                 return (
                   <div
                     onClick={() => motmId && handleOpenPlayerStats(motmId, motmName)}
-                    className="bg-white border border-gray-200 rounded-2xl p-3 sm:p-4 shadow-xs flex items-center gap-3.5 cursor-pointer hover:border-red-300 transition-all group"
+                    className="bg-white border border-gray-200 rounded-md p-3 sm:p-4 shadow-xs flex items-center gap-3.5 cursor-pointer hover:border-red-300 transition-all group"
                   >
-                    <div className="w-12 h-12 rounded-xl bg-slate-100 border border-gray-200 overflow-hidden flex items-center justify-center shrink-0">
+                    <div className="w-12 h-12 rounded-md bg-slate-100 border border-gray-200 overflow-hidden flex items-center justify-center shrink-0">
                       <img
                         src={`https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(motmName)}`}
                         alt={motmName}
@@ -1407,7 +1627,7 @@ export default function MatchDetailPage() {
                   {/* Active Inning Scorecard */}
                   <div className="space-y-4 sm:space-y-5">
                     {/* Inning Summary Header Strip */}
-                    <div className="bg-gray-100/90 border border-gray-200/80 px-4 py-2.5 rounded-xl flex items-center justify-between text-sm">
+                    <div className="bg-gray-100/90 border border-gray-200/80 px-4 py-2.5 rounded-md flex items-center justify-between text-sm">
                       <span className="font-extrabold text-gray-900">
                         {currentInning.name || `Innings ${currentInning.number}`}
                       </span>
@@ -1417,7 +1637,7 @@ export default function MatchDetailPage() {
                     </div>
 
                     {/* Batting Table - Mobile-Optimized CricRocket Design */}
-                    <div className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-xs">
+                    <div className="bg-white border border-gray-200 rounded-md overflow-hidden shadow-xs">
                       {/* Table Header */}
                       <div className="grid grid-cols-12 gap-1 px-3.5 py-2.5 bg-gray-50/90 border-b border-gray-200 text-[11px] font-bold text-gray-500 uppercase tracking-wider">
                         <div className="col-span-6 sm:col-span-5 text-left">Batters</div>
@@ -1512,7 +1732,7 @@ export default function MatchDetailPage() {
                     </div>
 
                     {/* Bowling Table - Mobile-Optimized CricRocket Design */}
-                    <div className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-xs">
+                    <div className="bg-white border border-gray-200 rounded-md overflow-hidden shadow-xs">
                       {/* Table Header */}
                       <div className="grid grid-cols-12 gap-1 px-3.5 py-2.5 bg-gray-50/90 border-b border-gray-200 text-[11px] font-bold text-gray-500 uppercase tracking-wider">
                         <div className="col-span-6 sm:col-span-5 text-left">Bowlers</div>
@@ -1557,7 +1777,7 @@ export default function MatchDetailPage() {
                     {/* FALL OF WICKETS SECTION (Simple & Clean)                     */}
                     {/* ============================================================ */}
                     {currentInning.fows && currentInning.fows.length > 0 && (
-                      <div className="bg-white border border-gray-200 rounded-xl p-4 sm:p-5 shadow-xs">
+                      <div className="bg-white border border-gray-200 rounded-md p-4 sm:p-5 shadow-xs">
                         <div className="flex items-center justify-between pb-3 mb-3 border-b border-gray-100">
                           <h4 className="font-extrabold text-xs text-gray-900 uppercase tracking-wider">
                             Fall of Wickets
@@ -1603,7 +1823,7 @@ export default function MatchDetailPage() {
                   </div>
                 </>
               ) : (
-                <div className="bg-white border border-gray-200 rounded-xl p-10 text-center text-gray-500">
+                <div className="bg-white border border-gray-200 rounded-md p-10 text-center text-gray-500">
                   Scorecard is not yet available for this fixture. Check back once the match begins.
                 </div>
               )}
@@ -1615,12 +1835,12 @@ export default function MatchDetailPage() {
         {/* TAB 2: ONE-LINE COMMENTARY TIMELINE                          */}
         {/* ============================================================ */}
         {activeTab === 'commentary' && (
-          <div className="bg-white border border-gray-200/90 rounded-2xl shadow-xs overflow-hidden">
+          <div className="bg-white border border-gray-200/90 rounded-md shadow-xs overflow-hidden">
             {/* Header & Filter Controls */}
-            <div className="p-4 sm:p-5 border-b border-gray-100 bg-gradient-to-r from-gray-50/70 via-white to-gray-50/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="p-3.5 sm:p-5 border-b border-gray-100 bg-gradient-to-r from-gray-50/70 via-white to-gray-50/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-xl bg-red-50 flex items-center justify-center border border-red-100">
+                  <div className="w-8 h-8 rounded-md bg-red-50 flex items-center justify-center border border-red-100 shrink-0">
                     <Activity className="w-4 h-4 text-red-600" />
                   </div>
                   <div>
@@ -1639,18 +1859,18 @@ export default function MatchDetailPage() {
                 </div>
               </div>
 
-              {/* Modern Commentary Filters */}
-              <div className="flex flex-wrap items-center gap-1.5 self-start sm:self-auto bg-gray-100/90 p-1 rounded-xl border border-gray-200/70 max-w-full">
+              {/* Modern Commentary Filters (Single-Row Scrollable on Narrow Mobile) */}
+              <div className="flex flex-nowrap items-center gap-1 w-full sm:w-auto overflow-x-auto scrollbar-hide touch-pan-x bg-gray-100/90 p-1 rounded-md border border-gray-200/70">
                 <button
                   type="button"
                   onClick={() => setCommentaryFilter('all')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition whitespace-nowrap flex items-center gap-1.5 ${commentaryFilter === 'all'
+                  className={`flex-1 sm:flex-initial justify-center px-2.5 sm:px-3 py-1.5 rounded-[4px] text-xs font-bold cursor-pointer transition whitespace-nowrap inline-flex items-center gap-1.5 shrink-0 ${commentaryFilter === 'all'
                     ? 'bg-gray-900 text-white shadow-xs'
                     : 'text-gray-600 hover:text-gray-950 hover:bg-white/60'
                     }`}
                 >
                   <span>All Balls</span>
-                  <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-extrabold ${commentaryFilter === 'all' ? 'bg-gray-800 text-gray-200' : 'bg-gray-200/80 text-gray-600'
+                  <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-extrabold font-numeric ${commentaryFilter === 'all' ? 'bg-gray-800 text-gray-200' : 'bg-gray-200/80 text-gray-600'
                     }`}>
                     {allCommentaries.length}
                   </span>
@@ -1658,13 +1878,13 @@ export default function MatchDetailPage() {
                 <button
                   type="button"
                   onClick={() => setCommentaryFilter('wickets')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition whitespace-nowrap flex items-center gap-1.5 ${commentaryFilter === 'wickets'
+                  className={`flex-1 sm:flex-initial justify-center px-2.5 sm:px-3 py-1.5 rounded-[4px] text-xs font-bold cursor-pointer transition whitespace-nowrap inline-flex items-center gap-1.5 shrink-0 ${commentaryFilter === 'wickets'
                     ? 'bg-red-600 text-white shadow-xs'
                     : 'text-gray-600 hover:text-red-600 hover:bg-white/60'
                     }`}
                 >
                   <span>Wickets</span>
-                  <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-extrabold ${commentaryFilter === 'wickets' ? 'bg-red-700 text-white' : 'bg-red-100 text-red-700'
+                  <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-extrabold font-numeric ${commentaryFilter === 'wickets' ? 'bg-red-700 text-white' : 'bg-red-100 text-red-700'
                     }`}>
                     {wicketsCount}
                   </span>
@@ -1672,13 +1892,13 @@ export default function MatchDetailPage() {
                 <button
                   type="button"
                   onClick={() => setCommentaryFilter('boundaries')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition whitespace-nowrap flex items-center gap-1.5 ${commentaryFilter === 'boundaries'
+                  className={`flex-1 sm:flex-initial justify-center px-2.5 sm:px-3 py-1.5 rounded-[4px] text-xs font-bold cursor-pointer transition whitespace-nowrap inline-flex items-center gap-1.5 shrink-0 ${commentaryFilter === 'boundaries'
                     ? 'bg-emerald-600 text-white shadow-xs'
                     : 'text-gray-600 hover:text-emerald-700 hover:bg-white/60'
                     }`}
                 >
                   <span>Boundaries</span>
-                  <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-extrabold ${commentaryFilter === 'boundaries' ? 'bg-emerald-700 text-white' : 'bg-emerald-100 text-emerald-800'
+                  <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-extrabold font-numeric ${commentaryFilter === 'boundaries' ? 'bg-emerald-700 text-white' : 'bg-emerald-100 text-emerald-800'
                     }`}>
                     {boundariesCount}
                   </span>
@@ -1688,7 +1908,7 @@ export default function MatchDetailPage() {
 
             {/* Per-Inning Commentary Selector (uses Match Innings Commentary API) */}
             {innings.length > 0 && (
-              <div className="px-4 py-2.5 bg-gray-50/70 border-b border-gray-100 flex flex-wrap items-center gap-1.5">
+              <div className="px-3.5 sm:px-4 py-2.5 bg-gray-50/70 border-b border-gray-100 flex flex-nowrap items-center gap-1.5 overflow-x-auto scrollbar-hide touch-pan-x">
                 <span className="text-[10.5px] font-bold text-gray-500 uppercase tracking-wider mr-1 shrink-0">
                   Innings:
                 </span>
@@ -1732,16 +1952,13 @@ export default function MatchDetailPage() {
             ) : filteredCommentaries.length > 0 ? (
               <div className="divide-y divide-gray-100">
                 {filteredCommentaries.map((comm, idx) => {
-                  const isWicket = isWicketEvent(comm);
-                  const isSix = comm.six || comm.run === 6;
-                  const isFour = comm.four || comm.run === 4;
                   const isOverSummary = isOverSummaryEvent(comm);
 
                   if (isOverSummary) {
                     return (
                       <div
                         key={comm.event_id || idx}
-                        className="my-2 mx-3 sm:mx-5 bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 text-white rounded-xl px-4 py-3 shadow-xs border border-slate-700/60 flex flex-wrap items-center justify-between gap-2.5"
+                        className="my-2 mx-3 sm:mx-5 bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 text-white rounded-md px-4 py-3 shadow-xs border border-slate-700/60 flex flex-wrap items-center justify-between gap-2.5"
                       >
                         <div className="flex items-center gap-2.5">
                           <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
@@ -1763,6 +1980,7 @@ export default function MatchDetailPage() {
                     );
                   }
 
+                  const { isWicket, isSix, isFour, badgeLabel, feedClass } = getDeliveryVisual(comm);
                   const parsed = parseDeliveryCommentary(comm.commentary || comm.text || '');
 
                   return (
@@ -1783,18 +2001,9 @@ export default function MatchDetailPage() {
                           {comm.over}.{comm.ball}
                         </span>
                         <span
-                          className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center font-black text-xs shrink-0 transition-transform ${isWicket
-                            ? 'bg-red-600 text-white shadow-xs ring-4 ring-red-100'
-                            : isSix
-                              ? 'bg-purple-600 text-white shadow-xs ring-4 ring-purple-100'
-                              : isFour
-                                ? 'bg-emerald-600 text-white shadow-xs ring-4 ring-emerald-100'
-                                : comm.run > 0
-                                  ? 'bg-white text-gray-800 font-numeric font-bold border border-gray-300 shadow-2xs'
-                                  : 'bg-gray-100 text-gray-400 font-extrabold border border-gray-200'
-                            }`}
+                          className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center font-black text-xs shrink-0 transition-transform ${feedClass}`}
                         >
-                          {isWicket ? 'W' : comm.run === 0 ? '•' : comm.run}
+                          {badgeLabel}
                         </span>
                       </div>
 
@@ -1876,7 +2085,7 @@ export default function MatchDetailPage() {
           <div className="space-y-6">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               {/* Team A Playing XI */}
-              <div className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-xs">
+              <div className="bg-white border border-gray-200 rounded-md overflow-hidden shadow-xs">
                 <div className="px-4 py-3 bg-gray-50/80 border-b border-gray-200 flex items-center justify-between">
                   <div className="flex items-center gap-3">
                     <TeamFlag
@@ -1955,7 +2164,7 @@ export default function MatchDetailPage() {
               </div>
 
               {/* Team B Playing XI */}
-              <div className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-xs">
+              <div className="bg-white border border-gray-200 rounded-md overflow-hidden shadow-xs">
                 <div className="px-4 py-3 bg-gray-50/80 border-b border-gray-200 flex items-center justify-between">
                   <div className="flex items-center gap-3">
                     <TeamFlag
@@ -2040,13 +2249,13 @@ export default function MatchDetailPage() {
         {/* TAB 4: MATCH INFORMATION                                     */}
         {/* ============================================================ */}
         {activeTab === 'info' && (
-          <div className="bg-white border border-gray-200 rounded-xl p-6 shadow-xs space-y-4">
+          <div className="bg-white border border-gray-200 rounded-md p-6 shadow-xs space-y-4">
             <h3 className="font-extrabold text-base text-gray-900 border-b border-gray-100 pb-3">
               Match Information
             </h3>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-              <div className="bg-gray-50 border border-gray-200 p-3.5 rounded-xl">
+              <div className="bg-gray-50 border border-gray-200 p-3.5 rounded-md">
                 <span className="text-gray-500 block mb-1 font-bold uppercase text-[10px]">
                   Series / Tournament
                 </span>
@@ -2055,7 +2264,7 @@ export default function MatchDetailPage() {
                 </span>
               </div>
 
-              <div className="bg-gray-50 border border-gray-200 p-3.5 rounded-xl">
+              <div className="bg-gray-50 border border-gray-200 p-3.5 rounded-md">
                 <span className="text-gray-500 block mb-1 font-bold uppercase text-[10px]">
                   Match Format
                 </span>
@@ -2064,7 +2273,7 @@ export default function MatchDetailPage() {
                 </span>
               </div>
 
-              <div className="bg-gray-50 border border-gray-200 p-3.5 rounded-xl">
+              <div className="bg-gray-50 border border-gray-200 p-3.5 rounded-md">
                 <span className="text-gray-500 block mb-1 font-bold uppercase text-[10px]">
                   Venue & City
                 </span>
@@ -2073,7 +2282,7 @@ export default function MatchDetailPage() {
                 </span>
               </div>
 
-              <div className="bg-gray-50 border border-gray-200 p-3.5 rounded-xl">
+              <div className="bg-gray-50 border border-gray-200 p-3.5 rounded-md">
                 <span className="text-gray-500 block mb-1 font-bold uppercase text-[10px]">
                   Toss Result
                 </span>
@@ -2082,7 +2291,7 @@ export default function MatchDetailPage() {
                 </span>
               </div>
 
-              <div className="bg-gray-50 border border-gray-200 p-3.5 rounded-xl">
+              <div className="bg-gray-50 border border-gray-200 p-3.5 rounded-md">
                 <span className="text-gray-500 block mb-1 font-bold uppercase text-[10px]">
                   Umpires
                 </span>
@@ -2091,7 +2300,7 @@ export default function MatchDetailPage() {
                 </span>
               </div>
 
-              <div className="bg-gray-50 border border-gray-200 p-3.5 rounded-xl">
+              <div className="bg-gray-50 border border-gray-200 p-3.5 rounded-md">
                 <span className="text-gray-500 block mb-1 font-bold uppercase text-[10px]">
                   Match Referee
                 </span>
@@ -2101,7 +2310,7 @@ export default function MatchDetailPage() {
               </div>
 
               {man_of_the_match && !Array.isArray(man_of_the_match) && typeof man_of_the_match === 'object' && (man_of_the_match as any).name && (
-                <div className="sm:col-span-2 bg-gradient-to-r from-amber-50 to-amber-100/40 border border-amber-200/90 p-4 rounded-xl flex items-center justify-between">
+                <div className="sm:col-span-2 bg-gradient-to-r from-amber-50 to-amber-100/40 border border-amber-200/90 p-4 rounded-md flex items-center justify-between">
                   <div>
                     <span className="text-amber-800 block mb-0.5 font-extrabold uppercase text-[10px] tracking-wider">
                       Player of the Match

@@ -55,7 +55,7 @@ export default function RankingsPage() {
           subtitle="Live Men's & Women's team, batter, bowler and all-rounder standings across Test, ODI, T20I and WTC."
           rightSlot={
             <div className="flex flex-wrap items-center gap-2">
-              <div className="inline-flex items-center gap-1 bg-white/10 p-1 rounded-xl border border-white/10">
+              <div className="inline-flex items-center gap-1 bg-white/10 p-1 rounded-md border border-white/10">
                 {[
                   { id: 'men', label: "Men's" },
                   { id: 'women', label: "Women's" },
@@ -78,7 +78,7 @@ export default function RankingsPage() {
               </div>
 
               {group !== 'wtc' && (
-                <div className="inline-flex items-center gap-1 bg-white/10 p-1 rounded-xl border border-white/10">
+                <div className="inline-flex items-center gap-1 bg-white/10 p-1 rounded-md border border-white/10">
                   {(gender === 'men'
                     ? [
                       { id: 'tests', label: 'Test' },
@@ -144,14 +144,14 @@ export default function RankingsPage() {
 
               const cardContent = (
                 <div
-                  className={`rounded-2xl p-4 sm:p-5 border transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-0.5 flex items-center justify-between gap-4 ${isFirst
+                  className={`rounded-md p-4 sm:p-5 border transition-[box-shadow,border-color] duration-200 flex items-center justify-between gap-4 ${isFirst
                     ? 'bg-gradient-to-br from-[#0f172a] to-[#1e293b] text-white border-slate-700 shadow-md'
                     : 'bg-white text-gray-900 border-gray-200 hover:border-red-300 shadow-2xs hover:shadow-md'
                     }`}
                 >
                   <div className="flex items-center gap-3.5 min-w-0">
                     <span
-                      className={`w-9 h-9 rounded-xl flex items-center justify-center font-extrabold text-sm font-numeric shrink-0 ${badgeClass}`}
+                      className={`w-9 h-9 rounded-md flex items-center justify-center font-extrabold text-sm font-numeric shrink-0 ${badgeClass}`}
                     >
                       {isFirst ? <Crown className="w-4 h-4" /> : `#${entry.rank}`}
                     </span>
@@ -210,11 +210,11 @@ export default function RankingsPage() {
         )}
 
         {/* Full Standings Table */}
-        <div className="bg-white border border-gray-200 rounded-2xl overflow-hidden shadow-xs">
+        <div className="bg-white border border-gray-200 rounded-md overflow-hidden shadow-xs">
           {loading ? (
             <div className="p-6 space-y-3 animate-pulse">
               {[1, 2, 3, 4, 5, 6].map((i) => (
-                <div key={i} className="h-12 bg-gray-100 rounded-xl" />
+                <div key={i} className="h-12 bg-gray-100 rounded-md" />
               ))}
             </div>
           ) : group === 'wtc' ? (

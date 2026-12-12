@@ -1,5 +1,7 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
-import { ChevronLeft, ChevronRight, ExternalLink, Play } from 'lucide-react';
+import { ExternalLink } from 'lucide-react';
+import CarouselControls, { useHorizontalOverflow } from '../common/CarouselControls';
+import YouTubePlayLogo from '../common/YouTubePlayLogo';
 import { getActiveVideos } from '../../services/contentService';
 import { cn } from '../../lib/utils';
 import type { Video } from '../../types';
@@ -57,6 +59,11 @@ export default function LatestVideos() {
     );
   }, [videos, activeCategory]);
 
+  const hasOverflow = useHorizontalOverflow(
+    scrollRef,
+    `${activeCategory}-${filteredVideos.length}-${loading}`
+  );
+
   const scroll = (dir: 'left' | 'right') => {
     if (!scrollRef.current) return;
     const amount = 240;
@@ -94,9 +101,9 @@ export default function LatestVideos() {
             </p>
           </div>
 
-          {/* Filter Pills (Dynamically Managed from Admin) */}
+          {/* Filter Tabs (Dynamically Managed from Admin) */}
           {categories.length > 1 && (
-            <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide py-0.5">
+            <div className="inline-flex items-center gap-1 bg-gray-100/90 p-1 rounded-md border border-gray-200/80 overflow-x-auto scrollbar-hide self-start sm:self-auto max-w-full">
               {categories.map((cat) => {
                 const isActive = activeCategory.toLowerCase() === cat.toLowerCase();
                 return (
@@ -105,10 +112,10 @@ export default function LatestVideos() {
                     type="button"
                     onClick={() => handleCategorySelect(cat)}
                     className={cn(
-                      'px-2.5 py-1 sm:px-3 sm:py-1 rounded-full text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0',
+                      'px-2.5 sm:px-3 py-1 rounded-[4px] text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0',
                       isActive
                         ? 'bg-red-600 text-white shadow-xs'
-                        : 'bg-white hover:bg-gray-100 text-gray-700 border border-gray-200 hover:text-gray-900'
+                        : 'text-gray-600 hover:text-gray-900 hover:bg-white/70'
                     )}
                   >
                     {cat}
@@ -125,7 +132,7 @@ export default function LatestVideos() {
             {[1, 2, 3, 4, 5].map((i) => (
               <div
                 key={i}
-                className="w-[215px] sm:w-[240px] bg-white rounded-xl border border-gray-200 overflow-hidden shadow-2xs animate-pulse flex flex-col justify-between shrink-0"
+                className="w-[215px] sm:w-[240px] bg-white rounded-md border border-gray-200 overflow-hidden shadow-2xs animate-pulse flex flex-col justify-between shrink-0"
               >
                 <div className="aspect-video bg-gray-200" />
                 <div className="p-2.5 sm:p-3 space-y-2">
@@ -140,7 +147,7 @@ export default function LatestVideos() {
             ))}
           </div>
         ) : filteredVideos.length === 0 ? (
-          <div className="py-7 text-center bg-white rounded-xl border border-dashed border-gray-300">
+          <div className="py-7 text-center bg-white rounded-md border border-dashed border-gray-300">
             <svg className="w-7 h-7 text-gray-400 mx-auto mb-1.5 fill-current" viewBox="0 0 24 24">
               <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z" />
             </svg>
@@ -162,7 +169,7 @@ export default function LatestVideos() {
               return (
                 <div
                   key={video.id}
-                  className="w-[215px] sm:w-[240px] bg-white rounded-xl border border-gray-200/90 hover:border-gray-300 hover:-translate-y-0.5 overflow-hidden shadow-2xs hover:shadow-md transition-[transform,box-shadow,border-color] duration-200 flex flex-col justify-between shrink-0 snap-start group"
+                  className="w-[215px] sm:w-[240px] bg-white rounded-md border border-gray-200/90 hover:border-gray-300 overflow-hidden shadow-2xs hover:shadow-md transition-[box-shadow,border-color] duration-200 flex flex-col justify-between shrink-0 snap-start group"
                 >
                   {/* Lightweight Click-to-Play YouTube Thumbnail / Embed */}
                   <div className="relative aspect-video bg-gray-900 overflow-hidden">
@@ -187,14 +194,12 @@ export default function LatestVideos() {
                           alt={video.title}
                           width={235}
                           height={132}
-                          className="w-full h-full object-cover group-hover/play:scale-105 transition-transform duration-300"
+                          className="w-full h-full object-cover"
                           loading="lazy"
                           decoding="async"
                         />
                         <div className="absolute inset-0 bg-black/20 group-hover/play:bg-black/10 transition-colors flex items-center justify-center">
-                          <span className="w-9 h-9 rounded-full bg-red-600/95 text-white shadow-md flex items-center justify-center group-hover/play:scale-110 transition-transform">
-                            <Play className="w-4 h-4 fill-white ml-0.5" />
-                          </span>
+                          <YouTubePlayLogo className="w-11 h-8 drop-shadow-md" />
                         </div>
                       </button>
                     ) : (
@@ -240,7 +245,7 @@ export default function LatestVideos() {
                         className="text-red-600 hover:text-red-700 font-bold inline-flex items-center gap-1 group/link"
                       >
                         <span>Watch</span>
-                        <ExternalLink className="w-2.5 h-2.5 group-hover/link:translate-x-0.5 transition-transform" />
+                        <ExternalLink className="w-2.5 h-2.5 group-hover/link:translate-x-0.5" />
                       </a>
                     </div>
                   </div>
@@ -250,43 +255,19 @@ export default function LatestVideos() {
           </div>
         )}
 
-        {/* Centered Channel Action Button & Left/Right Scroll Arrows */}
-        <div className="flex items-center justify-center gap-2 sm:gap-3 mt-3.5 pt-0.5">
-          {filteredVideos.length > 0 && (
-            <button
-              type="button"
-              onClick={() => scroll('left')}
-              aria-label="Scroll left"
-              className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-white border border-gray-200 text-gray-700 shadow-2xs hover:bg-gray-50 hover:text-red-600 hover:border-red-300 flex items-center justify-center cursor-pointer transition-all active:scale-95 shrink-0"
-            >
-              <ChevronLeft className="w-3.5 h-3.5 stroke-[2.5]" />
-            </button>
-          )}
-
-          <a
-            href="https://www.youtube.com/@bigxsports360"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="px-3.5 py-1.5 sm:px-4 sm:py-1.5 rounded-full bg-white hover:bg-red-50/70 border border-gray-200 hover:border-red-300 text-[11px] sm:text-xs font-extrabold text-red-600 hover:text-red-700 inline-flex items-center gap-1.5 transition-all shadow-2xs active:scale-95 whitespace-nowrap shrink-0"
-          >
+        {/* Centered Channel Action Button & Left/Right Scroll Arrows (only when overflowing) */}
+        <CarouselControls
+          hasOverflow={hasOverflow}
+          onPrev={() => scroll('left')}
+          onNext={() => scroll('right')}
+          actionLabel="Visit YouTube Channel"
+          actionHref="https://www.youtube.com/@bigxsports360"
+          actionIcon={
             <svg className="w-3.5 h-3.5 fill-red-600 shrink-0" viewBox="0 0 24 24">
               <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z" />
             </svg>
-            <span>Visit YouTube Channel</span>
-            <span className="shrink-0">→</span>
-          </a>
-
-          {filteredVideos.length > 0 && (
-            <button
-              type="button"
-              onClick={() => scroll('right')}
-              aria-label="Scroll right"
-              className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-white border border-gray-200 text-gray-700 shadow-2xs hover:bg-gray-50 hover:text-red-600 hover:border-red-300 flex items-center justify-center cursor-pointer transition-all active:scale-95 shrink-0"
-            >
-              <ChevronRight className="w-3.5 h-3.5 stroke-[2.5]" />
-            </button>
-          )}
-        </div>
+          }
+        />
       </div>
     </section>
   );

@@ -315,3 +315,31 @@ export function subscribeToLiveMatchesStream(
     }
   };
 }
+
+/**
+ * Lightweight Realtime-only subscriber for homepage match cards (`entitysport_push_<match_id>`).
+ */
+export function subscribeToMatchPushUpdates(
+  matchIds: number[],
+  onMatchPayload: (matchId: number, payload: any) => void
+): () => void {
+  const uniqueIds = Array.from(new Set(matchIds.filter((id) => Number.isInteger(id) && id > 0))).slice(0, 6);
+  if (uniqueIds.length === 0) return () => {};
+  let closed = false;
+  const channels = uniqueIds.map((id) =>
+    supabase
+      .channel(`entitysport_push_${id}`)
+      .on('broadcast', { event: 'match_update' }, (msg) => {
+        if (!closed && msg?.payload) {
+          onMatchPayload(id, msg.payload);
+        }
+      })
+      .subscribe()
+  );
+  return () => {
+    closed = true;
+    channels.forEach((ch) => {
+      void supabase.removeChannel(ch);
+    });
+  };
+}

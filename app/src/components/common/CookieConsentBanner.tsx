@@ -143,9 +143,9 @@ export default function CookieConsentBanner() {
       {/* First-Visit Cookie Banner (Equal prominence Accept & Reject + Settings) */}
       {showBanner && !showSettingsModal && (
         <div className="fixed bottom-4 left-4 right-4 z-50 max-w-4xl mx-auto animate-in fade-in slide-in-from-bottom-4 duration-300">
-          <div className="bg-[#0f172b] text-white border border-slate-700/90 rounded-2xl shadow-2xl p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="bg-[#0f172b] text-white border border-slate-700/90 rounded-md shadow-2xl p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="flex items-start gap-3.5">
-              <div className="w-9 h-9 rounded-xl bg-red-600/20 border border-red-500/30 text-red-400 flex items-center justify-center shrink-0 mt-0.5">
+              <div className="w-9 h-9 rounded-md bg-red-600/20 border border-red-500/30 text-red-400 flex items-center justify-center shrink-0 mt-0.5">
                 <Cookie className="w-4 h-4" />
               </div>
               <div className="text-xs sm:text-[13px] text-slate-300 leading-relaxed">
@@ -169,7 +169,7 @@ export default function CookieConsentBanner() {
                   setShowBanner(false);
                   setShowSettingsModal(true);
                 }}
-                className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-slate-200 text-xs font-bold transition cursor-pointer inline-flex items-center gap-1.5"
+                className="px-3.5 py-2 rounded-md bg-white/10 hover:bg-white/15 border border-white/15 text-slate-200 text-xs font-bold transition cursor-pointer inline-flex items-center gap-1.5"
               >
                 <SlidersHorizontal className="w-3.5 h-3.5" />
                 <span>Settings</span>
@@ -179,7 +179,7 @@ export default function CookieConsentBanner() {
               <button
                 type="button"
                 onClick={handleRejectAll}
-                className="min-w-[92px] px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white text-xs font-extrabold transition cursor-pointer"
+                className="min-w-[92px] px-4 py-2 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white text-xs font-extrabold transition cursor-pointer"
               >
                 Reject
               </button>
@@ -187,7 +187,7 @@ export default function CookieConsentBanner() {
               <button
                 type="button"
                 onClick={handleAcceptAll}
-                className="min-w-[92px] px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 border border-red-500 text-white text-xs font-extrabold transition cursor-pointer shadow-sm shadow-red-600/25"
+                className="min-w-[92px] px-4 py-2 rounded-md bg-red-600 hover:bg-red-700 border border-red-500 text-white text-xs font-extrabold transition cursor-pointer shadow-sm shadow-red-600/25"
               >
                 Accept
               </button>
@@ -199,7 +199,7 @@ export default function CookieConsentBanner() {
       {/* Cookie Settings Modal */}
       {showSettingsModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-          <div className="bg-white w-full max-w-lg rounded-2xl shadow-2xl border border-gray-200 overflow-hidden">
+          <div className="bg-white w-full max-w-lg rounded-md shadow-2xl border border-gray-200 overflow-hidden">
             <div className="bg-[#0f172b] text-white px-5 py-4 flex items-center justify-between">
               <div className="flex items-center gap-2.5">
                 <ShieldCheck className="w-5 h-5 text-red-400" />
@@ -237,7 +237,7 @@ export default function CookieConsentBanner() {
               </p>
 
               {/* Strictly Necessary / Functional */}
-              <div className="p-3.5 rounded-xl bg-gray-50 border border-gray-200 flex items-start justify-between gap-3">
+              <div className="p-3.5 rounded-md bg-gray-50 border border-gray-200 flex items-start justify-between gap-3">
                 <div>
                   <h4 className="text-xs font-extrabold text-gray-900">
                     Strictly Necessary &amp; Functional
@@ -252,7 +252,7 @@ export default function CookieConsentBanner() {
               </div>
 
               {/* Analytics Toggle */}
-              <div className="p-3.5 rounded-xl bg-gray-50 border border-gray-200 flex items-start justify-between gap-3">
+              <div className="p-3.5 rounded-md bg-gray-50 border border-gray-200 flex items-start justify-between gap-3">
                 <div>
                   <h4 className="text-xs font-extrabold text-gray-900">
                     Analytics (Google Analytics 4)
@@ -283,21 +283,21 @@ export default function CookieConsentBanner() {
               <button
                 type="button"
                 onClick={handleRejectAll}
-                className="px-4 py-2 rounded-xl border border-gray-300 bg-white hover:bg-gray-100 text-gray-800 text-xs font-extrabold transition cursor-pointer"
+                className="px-4 py-2 rounded-md border border-gray-300 bg-white hover:bg-gray-100 text-gray-800 text-xs font-extrabold transition cursor-pointer"
               >
                 Reject All
               </button>
               <button
                 type="button"
                 onClick={handleSaveSettings}
-                className="px-4 py-2 rounded-xl bg-[#0f172b] hover:bg-slate-800 text-white text-xs font-extrabold transition cursor-pointer"
+                className="px-4 py-2 rounded-md bg-[#0f172b] hover:bg-slate-800 text-white text-xs font-extrabold transition cursor-pointer"
               >
                 Save Preferences
               </button>
               <button
                 type="button"
                 onClick={handleAcceptAll}
-                className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-extrabold transition cursor-pointer"
+                className="px-4 py-2 rounded-md bg-red-600 hover:bg-red-700 text-white text-xs font-extrabold transition cursor-pointer"
               >
                 Accept All
               </button>

@@ -243,11 +243,11 @@ export default function PoliciesPage() {
                 <Link
                   key={item.id}
                   to={item.to}
-                  className="group bg-white rounded-2xl border border-gray-200/85 hover:border-red-300 p-5 sm:p-6 shadow-2xs hover:shadow-md transition-all duration-200 flex flex-col justify-between"
+                  className="group bg-white rounded-md border border-gray-200/85 hover:border-red-300 p-5 sm:p-6 shadow-2xs hover:shadow-md transition-all duration-200 flex flex-col justify-between"
                 >
                   <div>
                     <div className="flex items-center justify-between gap-2 mb-4">
-                      <div className="w-9 h-9 rounded-xl bg-[#0f172b] group-hover:bg-red-600 text-white flex items-center justify-center transition-colors duration-200 shrink-0">
+                      <div className="w-9 h-9 rounded-md bg-[#0f172b] group-hover:bg-red-600 text-white flex items-center justify-center transition-colors duration-200 shrink-0">
                         <Icon className="w-4 h-4" />
                       </div>
 
@@ -301,11 +301,11 @@ export default function PoliciesPage() {
                 <Link
                   key={page.to}
                   to={page.to}
-                  className="group bg-white rounded-2xl border border-gray-200/85 hover:border-red-300 p-5 sm:p-6 shadow-2xs hover:shadow-md transition-all duration-200 flex flex-col justify-between"
+                  className="group bg-white rounded-md border border-gray-200/85 hover:border-red-300 p-5 sm:p-6 shadow-2xs hover:shadow-md transition-all duration-200 flex flex-col justify-between"
                 >
                   <div>
                     <div className="flex items-center justify-between gap-2 mb-4">
-                      <div className="w-9 h-9 rounded-xl bg-[#0f172b] group-hover:bg-red-600 text-white flex items-center justify-center transition-colors duration-200 shrink-0">
+                      <div className="w-9 h-9 rounded-md bg-[#0f172b] group-hover:bg-red-600 text-white flex items-center justify-center transition-colors duration-200 shrink-0">
                         <Icon className="w-4 h-4" />
                       </div>
                       <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400">
@@ -333,12 +333,12 @@ export default function PoliciesPage() {
             {/* 3rd Balanced Card: Direct Compliance & Email Desk */}
             <a
               href="mailto:support@bigxsports360.com"
-              className="group bg-gradient-to-br from-[#0a1120] via-[#0f172b] to-[#16223d] rounded-2xl border border-slate-800 hover:border-red-500/60 p-5 sm:p-6 text-white shadow-sm hover:shadow-lg transition-all duration-200 flex flex-col justify-between relative overflow-hidden"
+              className="group bg-gradient-to-br from-[#0a1120] via-[#0f172b] to-[#16223d] rounded-md border border-slate-800 hover:border-red-500/60 p-5 sm:p-6 text-white shadow-sm hover:shadow-lg transition-all duration-200 flex flex-col justify-between relative overflow-hidden"
             >
               <div className="absolute -top-12 -right-12 w-32 h-32 bg-red-600/20 rounded-full blur-2xl pointer-events-none" />
               <div className="relative z-10">
                 <div className="flex items-center justify-between gap-2 mb-4">
-                  <div className="w-9 h-9 rounded-xl bg-red-600 text-white flex items-center justify-center shrink-0 shadow-sm shadow-red-600/30">
+                  <div className="w-9 h-9 rounded-md bg-red-600 text-white flex items-center justify-center shrink-0 shadow-sm shadow-red-600/30">
                     <Mail className="w-4 h-4" />
                   </div>
                   <span className="text-[10px] font-extrabold uppercase tracking-wider text-red-400">

@@ -1,16 +1,14 @@
 import { useEffect, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { Search, Calendar, Users, ChevronRight } from 'lucide-react';
 import {
   getTeamsList,
   getTeamInfo,
   getTeamMatches,
   getTeamPlayers,
-  formatMatchDate,
-  getMatchStatusColor,
-  getMatchStatusLabel,
 } from '../services/cricketApi';
 import TeamFlag from '../components/common/TeamFlag';
+import MatchScoreCard from '../components/common/MatchScoreCard';
 import PlayerStatsModal from '../components/common/PlayerStatsModal';
 import PageHeroHeader from '../components/common/PageHeroHeader';
 import type { TeamDetails } from '../types';
@@ -103,7 +101,7 @@ export default function TeamsPage() {
           backLabel={selectedTid ? 'All Teams' : undefined}
           rightSlot={
             selectedTid && teamInfo ? (
-              <div className="flex items-center gap-3 bg-white/10 border border-white/10 rounded-2xl px-4 py-2.5">
+              <div className="flex items-center gap-3 bg-white/10 border border-white/10 rounded-md px-4 py-2.5">
                 <TeamFlag
                   teamName={teamInfo.title}
                   shortName={teamInfo.abbr}
@@ -126,7 +124,7 @@ export default function TeamsPage() {
                     setPage(1);
                   }}
                   placeholder="Search"
-                  className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-white/10 border border-white/15 focus:border-red-400 focus:bg-slate-900/90 text-xs sm:text-sm text-white placeholder:text-slate-400 outline-none transition"
+                  className="w-full pl-10 pr-3.5 py-2.5 rounded-md bg-white/10 border border-white/15 focus:border-red-400 focus:bg-slate-900/90 text-xs sm:text-sm text-white placeholder:text-slate-400 outline-none transition"
                 />
               </div>
             )
@@ -165,50 +163,25 @@ export default function TeamsPage() {
           detailLoading ? (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 animate-pulse">
               {[1, 2, 3, 4, 5, 6].map((i) => (
-                <div key={i} className="h-32 bg-white border border-gray-200 rounded-2xl" />
+                <div key={i} className="h-32 bg-white border border-gray-200 rounded-md" />
               ))}
             </div>
           ) : detailTab === 'matches' ? (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {teamMatches.length === 0 ? (
-                <div className="col-span-full bg-white border border-gray-200 rounded-2xl p-10 text-center text-sm text-gray-500">
+                <div className="col-span-full bg-white border border-gray-200 rounded-md p-10 text-center text-sm text-gray-500">
                   No recent or upcoming fixtures found for this team.
                 </div>
               ) : (
                 teamMatches.map((m) => (
-                  <Link
-                    key={m.match_id}
-                    to={`/match/${m.match_id}?tab=scorecard`}
-                    className="bg-white border border-gray-200/90 hover:border-red-300 rounded-2xl p-4 shadow-2xs hover:shadow-md hover:-translate-y-0.5 transition-[transform,box-shadow,border-color] duration-200 flex flex-col justify-between gap-2.5 group"
-                  >
-                    <div className="flex items-center justify-between text-[11px] gap-2">
-                      <span className="font-semibold text-gray-500 truncate">{m.competition?.title || m.format_str}</span>
-                      <span className={`px-2 py-0.5 rounded-full font-bold text-[10px] ${getMatchStatusColor(m.status)}`}>
-                        {getMatchStatusLabel(m.status)}
-                      </span>
-                    </div>
-                    <div className="space-y-2 py-0.5">
-                      <div className="flex items-center justify-between text-sm font-bold text-gray-900">
-                        <span>{m.teama?.short_name || m.teama?.name}</span>
-                        <span className="font-numeric text-sm">{m.teama?.scores_full || '—'}</span>
-                      </div>
-                      <div className="flex items-center justify-between text-sm font-bold text-gray-900">
-                        <span>{m.teamb?.short_name || m.teamb?.name}</span>
-                        <span className="font-numeric text-sm">{m.teamb?.scores_full || '—'}</span>
-                      </div>
-                    </div>
-                    <div className="pt-2.5 border-t border-gray-100 flex items-center justify-between text-[11px] text-gray-500">
-                      <span className="truncate">{m.status_note || formatMatchDate(m.date_start)}</span>
-                      <span className="text-red-600 font-bold shrink-0 group-hover:translate-x-0.5 transition-transform">View &gt;</span>
-                    </div>
-                  </Link>
+                  <MatchScoreCard key={m.match_id} match={m} className="w-full" />
                 ))
               )}
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
               {teamPlayers.length === 0 ? (
-                <div className="col-span-full bg-white border border-gray-200 rounded-2xl p-10 text-center text-sm text-gray-500">
+                <div className="col-span-full bg-white border border-gray-200 rounded-md p-10 text-center text-sm text-gray-500">
                   No squad players listed for this team.
                 </div>
               ) : (
@@ -217,10 +190,10 @@ export default function TeamsPage() {
                     key={p.pid || idx}
                     type="button"
                     onClick={() => setSelectedPlayer({ id: p.pid || 0, name: p.title || p.short_name || 'Player' })}
-                    className="bg-white border border-gray-200/90 hover:border-red-300 rounded-2xl p-4 flex items-center justify-between gap-3 text-left shadow-2xs hover:shadow-md hover:-translate-y-0.5 transition-[transform,box-shadow,border-color] duration-200 cursor-pointer group"
+                    className="bg-white border border-gray-200/90 hover:border-red-300 rounded-md p-4 flex items-center justify-between gap-3 text-left shadow-2xs hover:shadow-md transition-[box-shadow,border-color] duration-200 cursor-pointer group"
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#0f172a] to-slate-800 text-white flex items-center justify-center font-extrabold text-sm shrink-0">
+                      <div className="w-10 h-10 rounded-md bg-gradient-to-br from-[#0f172a] to-slate-800 text-white flex items-center justify-center font-extrabold text-sm shrink-0">
                         {(p.title || p.short_name || 'P').charAt(0).toUpperCase()}
                       </div>
                       <div className="min-w-0">
@@ -241,11 +214,11 @@ export default function TeamsPage() {
         ) : listLoading ? (
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5 animate-pulse">
             {[1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
-              <div key={i} className="h-24 bg-white border border-gray-200 rounded-2xl" />
+              <div key={i} className="h-24 bg-white border border-gray-200 rounded-md" />
             ))}
           </div>
         ) : teams.length === 0 ? (
-          <div className="bg-white border border-gray-200 rounded-2xl p-12 text-center text-sm text-gray-500">
+          <div className="bg-white border border-gray-200 rounded-md p-12 text-center text-sm text-gray-500">
             No teams matched your search.
           </div>
         ) : (
@@ -256,10 +229,10 @@ export default function TeamsPage() {
                   key={team.tid}
                   type="button"
                   onClick={() => setSearchParams({ tid: String(team.tid) })}
-                  className="bg-white border border-gray-200/90 hover:border-red-300 rounded-2xl p-4 text-left shadow-2xs hover:shadow-md hover:-translate-y-0.5 transition-[transform,box-shadow,border-color] duration-200 flex items-center justify-between gap-3 cursor-pointer group"
+                  className="bg-white border border-gray-200/90 hover:border-red-300 rounded-md p-4 text-left shadow-2xs hover:shadow-md transition-[box-shadow,border-color] duration-200 flex items-center justify-between gap-3 cursor-pointer group"
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-10 h-10 rounded-xl bg-slate-50 border border-gray-200/80 flex items-center justify-center shrink-0">
+                    <div className="w-10 h-10 rounded-md bg-slate-50 border border-gray-200/80 flex items-center justify-center shrink-0">
                       <TeamFlag
                         teamName={team.title}
                         shortName={team.abbr}
@@ -287,7 +260,7 @@ export default function TeamsPage() {
                   type="button"
                   disabled={page <= 1}
                   onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  className="px-4 py-2 rounded-xl bg-white border border-gray-200 hover:border-red-300 text-xs font-bold text-gray-700 disabled:opacity-40 cursor-pointer transition"
+                  className="px-4 py-2 rounded-md bg-white border border-gray-200 hover:border-red-300 text-xs font-bold text-gray-700 disabled:opacity-40 cursor-pointer transition"
                 >
                   Previous
                 </button>
@@ -298,7 +271,7 @@ export default function TeamsPage() {
                   type="button"
                   disabled={page >= totalPages}
                   onClick={() => setPage((p) => p + 1)}
-                  className="px-4 py-2 rounded-xl bg-white border border-gray-200 hover:border-red-300 text-xs font-bold text-gray-700 disabled:opacity-40 cursor-pointer transition"
+                  className="px-4 py-2 rounded-md bg-white border border-gray-200 hover:border-red-300 text-xs font-bold text-gray-700 disabled:opacity-40 cursor-pointer transition"
                 >
                   Next
                 </button>

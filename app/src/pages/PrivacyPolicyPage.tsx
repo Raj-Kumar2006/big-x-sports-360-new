@@ -280,7 +280,7 @@ export default function PrivacyPolicyPage() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-start">
           {/* Left Minimalist Sticky Sidebar */}
           <aside className="hidden lg:block lg:col-span-3 sticky top-24">
-            <div className="bg-white rounded-2xl border border-gray-200/80 shadow-2xs overflow-hidden">
+            <div className="bg-white rounded-md border border-gray-200/80 shadow-2xs overflow-hidden">
               <div className="h-[3px] bg-gray-100 w-full">
                 <div
                   className="h-full bg-red-600 transition-[width] duration-200 ease-out"
@@ -334,7 +334,7 @@ export default function PrivacyPolicyPage() {
           {/* Right Side: ONE Single Clean Editorial Document + Final Contact Card */}
           <div className="lg:col-span-9 space-y-6">
             {/* SINGLE UNIFIED CLEAN POLICY SHEET (Sections 1 to 14) */}
-            <article className="bg-white rounded-2xl sm:rounded-3xl border border-gray-200/80 shadow-2xs divide-y divide-gray-100">
+            <article className="bg-white rounded-md border border-gray-200/80 shadow-2xs divide-y divide-gray-100">
               {/* 1. Who we are */}
               <section id="who-we-are" className="p-6 sm:p-9 scroll-mt-24">
                 <SectionHeading number="01" title="Who we are" />
@@ -425,7 +425,7 @@ export default function PrivacyPolicyPage() {
               <section id="why-we-use" className="p-6 sm:p-9 scroll-mt-24">
                 <SectionHeading number="04" title="Why we use your information" />
 
-                <div className="hidden md:block overflow-hidden rounded-xl border border-gray-200 mb-5">
+                <div className="hidden md:block overflow-hidden rounded-md border border-gray-200 mb-5">
                   <table className="w-full text-left border-collapse">
                     <thead>
                       <tr className="bg-[#0f172b] text-white text-xs uppercase tracking-wider">
@@ -679,7 +679,7 @@ export default function PrivacyPolicyPage() {
             {/* 15. CLEAN EXECUTIVE SPLIT CONTACT & GRIEVANCE CARD */}
             <section
               id="contact-grievances"
-              className="bg-gradient-to-br from-[#080f1e] via-[#0f172b] to-[#162340] rounded-2xl sm:rounded-3xl p-6 sm:p-8 text-white shadow-xl border border-slate-800 relative overflow-hidden scroll-mt-24"
+              className="bg-gradient-to-br from-[#080f1e] via-[#0f172b] to-[#162340] rounded-md p-6 sm:p-8 text-white shadow-xl border border-slate-800 relative overflow-hidden scroll-mt-24"
             >
               <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-red-600 via-red-500 to-transparent" />
               <div className="absolute -top-20 -right-20 w-64 h-64 bg-red-600/15 rounded-full blur-3xl pointer-events-none" />
@@ -713,7 +713,7 @@ export default function PrivacyPolicyPage() {
 
                   {/* Clean Officer Signature Block */}
                   <div className="flex items-center gap-3.5 pt-4 border-t border-white/10">
-                    <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-red-600 to-red-700 text-white font-black text-sm flex items-center justify-center shrink-0 shadow-md shadow-red-600/25">
+                    <div className="w-11 h-11 rounded-md bg-gradient-to-br from-red-600 to-red-700 text-white font-black text-sm flex items-center justify-center shrink-0 shadow-md shadow-red-600/25">
                       VS
                     </div>
                     <div>
@@ -728,7 +728,7 @@ export default function PrivacyPolicyPage() {
                 </div>
 
                 {/* Right Column: Clean Borderless Key-Value Rows & CTAs */}
-                <div className="lg:col-span-7 bg-white/[0.04] backdrop-blur-md border border-white/10 rounded-2xl p-4 sm:p-5 space-y-4">
+                <div className="lg:col-span-7 bg-white/[0.04] backdrop-blur-md border border-white/10 rounded-md p-4 sm:p-5 space-y-4">
                   <div className="divide-y divide-white/10">
                     <div className="py-2.5 first:pt-0.5 flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-4">
                       <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-2 shrink-0">
@@ -769,14 +769,14 @@ export default function PrivacyPolicyPage() {
                     <div className="flex flex-wrap items-center gap-2">
                       <a
                         href="mailto:support@bigxsports360.com?subject=Privacy%20Request"
-                        className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs sm:text-sm font-extrabold transition-all shadow-md shadow-red-600/30 whitespace-nowrap"
+                        className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-md bg-red-600 hover:bg-red-700 text-white text-xs sm:text-sm font-extrabold transition-all shadow-md shadow-red-600/30 whitespace-nowrap"
                       >
                         <Mail className="w-4 h-4" />
                         <span>Email Privacy Team</span>
                       </a>
                       <a
                         href="mailto:support@bigxsports360.com?subject=Grievance"
-                        className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs sm:text-sm font-bold transition-all border border-white/15 whitespace-nowrap"
+                        className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-md bg-white/10 hover:bg-white/20 text-white text-xs sm:text-sm font-bold transition-all border border-white/15 whitespace-nowrap"
                       >
                         <span>File Grievance</span>
                       </a>
@@ -785,7 +785,7 @@ export default function PrivacyPolicyPage() {
                     <button
                       type="button"
                       onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/5 hover:bg-white/15 text-xs font-bold text-slate-300 hover:text-white transition cursor-pointer border border-white/10"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md bg-white/5 hover:bg-white/15 text-xs font-bold text-slate-300 hover:text-white transition cursor-pointer border border-white/10"
                     >
                       <ArrowUp className="w-3.5 h-3.5" />
                       <span>Top</span>

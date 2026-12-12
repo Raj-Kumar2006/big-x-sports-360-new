@@ -26,7 +26,7 @@ export default function PageHeroHeader({
   bottomSlot,
 }: PageHeroHeaderProps) {
   return (
-    <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#0a101d] via-[#111b2e] to-[#0b1220] border border-slate-800/90 text-white shadow-md">
+    <div className="relative overflow-hidden rounded-md bg-gradient-to-br from-[#0a101d] via-[#111b2e] to-[#0b1220] border border-slate-800/90 text-white shadow-md">
       {/* Subtle Stadium Accent Glow */}
       <div
         className="pointer-events-none absolute -top-24 -right-24 w-72 h-72 rounded-full bg-red-600/15 blur-3xl"
@@ -40,7 +40,7 @@ export default function PageHeroHeader({
                 (backTo ? (
                   <Link
                     to={backTo}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/15 border border-white/10 text-[11px] font-bold text-slate-200 transition"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white/10 hover:bg-white/15 border border-white/10 text-[11px] font-bold text-slate-200 transition"
                   >
                     <ArrowLeft className="w-3 h-3" />
                     <span>{backLabel}</span>
@@ -49,7 +49,7 @@ export default function PageHeroHeader({
                   <button
                     type="button"
                     onClick={onBack}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/15 border border-white/10 text-[11px] font-bold text-slate-200 transition cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white/10 hover:bg-white/15 border border-white/10 text-[11px] font-bold text-slate-200 transition cursor-pointer"
                   >
                     <ArrowLeft className="w-3 h-3" />
                     <span>{backLabel}</span>

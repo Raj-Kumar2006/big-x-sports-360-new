@@ -1,113 +1,19 @@
 import { useState, useRef, useEffect, useMemo } from 'react';
-import { Link } from 'react-router-dom';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { getAllMatches, getLiveMatches, getMultipleMatchOdds, getLastSyncStatus } from '../../services/cricketApi';
-import { subscribeToLiveMatchesStream } from '../../services/liveStreamService';
-import TeamFlag from '../common/TeamFlag';
+import {
+  getAllMatches,
+  getLiveMatches,
+  getFullMatchData,
+  getStoredLiveMatchSummary,
+  subscribeToLiveMatchSummary,
+  getLastSyncStatus,
+} from '../../services/cricketApi';
+import { subscribeToLiveMatchesStream, subscribeToMatchPushUpdates } from '../../services/liveStreamService';
+import MatchScoreCard, {
+  formatIndianDateTime,
+  buildCompactHeaderParts,
+} from '../common/MatchScoreCard';
+import CarouselControls, { useHorizontalOverflow } from '../common/CarouselControls';
 import AllFixturesModal from '../common/AllFixturesModal';
-
-// Indian Standard Time (IST) formatting utility
-function formatIndianDateTime(
-  dateStrIst?: string,
-  dateStrUtc?: string,
-  timestamp?: number
-): {
-  date: string;
-  time: string;
-  fullIst: string;
-} {
-  const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-
-  // Case 1: EntitySport's date_start_ist (already in IST, format: "YYYY-MM-DD HH:mm:ss")
-  if (dateStrIst && typeof dateStrIst === 'string' && dateStrIst.includes(' ')) {
-    try {
-      const [dPart, tPart] = dateStrIst.trim().split(/\s+/);
-      const [year, month, day] = dPart.split('-').map(Number);
-      const [hours, minutes] = tPart.split(':').map(Number);
-
-      if (year && month && day !== undefined && hours !== undefined && minutes !== undefined) {
-        const d = new Date(year, month - 1, day);
-        const dayName = dayNames[d.getDay()] || '';
-        const monthName = monthNames[month - 1] || '';
-
-        const ampm = hours >= 12 ? 'PM' : 'AM';
-        const h12 = hours % 12 || 12;
-        const formattedHours = h12 < 10 ? `0${h12}` : `${h12}`;
-        const formattedMins = minutes < 10 ? `0${minutes}` : `${minutes}`;
-
-        const date = `${dayName}, ${day} ${monthName}`;
-        const time = `${formattedHours}:${formattedMins} ${ampm}`;
-
-        return {
-          date,
-          time,
-          fullIst: `${date} • ${time} IST`,
-        };
-      }
-    } catch {
-      // Fallback below
-    }
-  }
-
-  // Case 2: UTC string or timestamp converted directly to IST (+05:30)
-  try {
-    let d: Date | null = null;
-    if (timestamp) {
-      const ms = timestamp > 10000000000 ? timestamp : timestamp * 1000;
-      d = new Date(ms);
-    } else if (dateStrUtc) {
-      const isoStr = dateStrUtc.includes('T') ? dateStrUtc : dateStrUtc.replace(' ', 'T') + (dateStrUtc.endsWith('Z') ? '' : 'Z');
-      d = new Date(isoStr);
-    }
-
-    if (d && !isNaN(d.getTime())) {
-      const istString = d.toLocaleString('en-US', {
-        timeZone: 'Asia/Kolkata',
-        weekday: 'short',
-        day: 'numeric',
-        month: 'short',
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: true,
-      });
-
-      const timeMatch = istString.match(/(\d{1,2}:\d{2}\s*(?:AM|PM))/i);
-      const time = timeMatch ? timeMatch[1].toUpperCase() : '03:30 PM';
-
-      const istDate = new Date(d.toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
-      const dayName = dayNames[istDate.getDay()];
-      const day = istDate.getDate();
-      const monthName = monthNames[istDate.getMonth()];
-      const date = `${dayName}, ${day} ${monthName}`;
-
-      return {
-        date,
-        time,
-        fullIst: `${date} • ${time} IST`,
-      };
-    }
-  } catch {
-    // Fallback below
-  }
-
-  return {
-    date: '',
-    time: '',
-    fullIst: '',
-  };
-}
-
-// Helper to parse "368 & 239/5 (120)" into { score: "368 & 239/5", overs: "(120)" }
-function parseScoreAndOvers(scoreStr?: string): { score: string; overs: string } {
-  if (!scoreStr) return { score: '', overs: '' };
-  const trimmed = scoreStr.trim();
-  const match = trimmed.match(/^(.*?)\s*(\(\d+(?:\.\d+)?\))$/);
-  if (match) {
-    return { score: match[1], overs: match[2] };
-  }
-  return { score: trimmed, overs: '' };
-}
 
 const POPULAR_TOURNAMENTS: Array<{
   key: string;
@@ -235,7 +141,6 @@ function getCategoryForMatch(m: any): { key: string; label: string } | null {
 export default function LiveScores() {
   const [activeTab, setActiveTab] = useState('featured');
   const [matches, setMatches] = useState<any[]>([]);
-  const [oddsMap, setOddsMap] = useState<Record<string, any>>({});
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [syncInfo, setSyncInfo] = useState<{ lastUpdatedAt: number; isStale: boolean }>({
@@ -243,11 +148,19 @@ export default function LiveScores() {
     isStale: false,
   });
   const scrollRef = useRef<HTMLDivElement>(null);
+  const knownLiveIdsRef = useRef<number[]>([]);
+  const matchesSnapshotRef = useRef<any[]>([]);
 
-  // Load matches on mount + refresh only live scores cleanly at conservative interval
+  useEffect(() => {
+    matchesSnapshotRef.current = matches;
+    knownLiveIdsRef.current = matches.filter((m) => m.is_live).map((m) => Number(m.match_id));
+  }, [matches]);
+
+  // Load matches on mount + keep live cards synchronized automatically with zero stale lag
   useEffect(() => {
     let cancelled = false;
-    let hasLiveMatches = false;
+    let pushUnsubscribe: (() => void) | null = null;
+    let subscribedPushKey = '';
 
     const mapApiMatches = (items: any[]) => {
       const uniqueItems: any[] = [];
@@ -265,31 +178,46 @@ export default function LiveScores() {
           m.date_start,
           m.timestamp_start
         );
+        const headerParts = buildCompactHeaderParts(m);
+        const storedPatch = getStoredLiveMatchSummary(Number(m.match_id));
+        const resolvedStatus = storedPatch?.status || Number(m.status);
+        const resolvedTeamAScore =
+          storedPatch?.teama_scores_full || m.teama?.scores_full || m.teama?.scores || '';
+        const resolvedTeamBScore =
+          storedPatch?.teamb_scores_full || m.teamb?.scores_full || m.teamb?.scores || '';
+        const resolvedNote = storedPatch?.status_note || m.status_note || '';
+        const resolvedEq = storedPatch?.equation || m.equation || '';
 
         return {
           match_id: m.match_id,
-          title: m.subtitle ? `${m.format_str || 'Match'} • ${m.subtitle}` : `${m.format_str || 'ODI'} • ${m.teama?.short_name || 'A'} vs ${m.teamb?.short_name || 'B'}`,
-          status: m.status,
-          status_label: m.status === 3 ? 'LIVE' : '',
-          is_live: m.status === 3,
-          is_upcoming: m.status === 1,
+          title: m.subtitle
+            ? `${m.format_str || 'Match'} • ${m.subtitle}`
+            : `${m.format_str || 'ODI'} • ${m.teama?.short_name || 'A'} vs ${m.teamb?.short_name || 'B'}`,
+          header_lead: headerParts.lead,
+          header_sub: headerParts.sub,
+          status: resolvedStatus,
+          status_label: resolvedStatus === 3 ? 'LIVE' : '',
+          is_live: resolvedStatus === 3,
+          is_upcoming: resolvedStatus === 1,
           competition: m.competition?.title || m.subtitle || '',
           format_str: m.format_str || '',
+          venue_name: m.venue?.name || '',
+          timestamp_start: Number(m.timestamp_start || 0),
           teama: {
             name: m.teama?.name,
             short_name: m.teama?.short_name || m.teama?.name,
-            scores_full: m.teama?.scores_full || m.teama?.scores || '',
+            scores_full: resolvedTeamAScore,
             logo_url: m.teama?.logo_url,
           },
           teamb: {
             name: m.teamb?.name,
             short_name: m.teamb?.short_name || m.teamb?.name,
-            scores_full: m.teamb?.scores_full || m.teamb?.scores || '',
+            scores_full: resolvedTeamBScore,
             logo_url: m.teamb?.logo_url,
           },
-          result_text: m.status === 2 ? (m.status_note || m.equation || '') : '',
-          status_subtext: m.status === 3 ? (m.status_note || 'In Progress') : '',
-          upcoming_date: istTiming.date,
+          result_text: resolvedStatus === 2 ? (resolvedNote || resolvedEq || '') : '',
+          status_subtext: resolvedStatus === 3 ? (resolvedNote || 'In Progress') : '',
+          upcoming_date: istTiming.relativeDate || istTiming.date,
           upcoming_time: istTiming.time,
           upcoming_full: istTiming.fullIst,
           has_points_table: true,
@@ -307,39 +235,120 @@ export default function LiveScores() {
       return mapped;
     };
 
-    let oddsDelayTimer: ReturnType<typeof setTimeout> | null = null;
+    const applyPatchToMatchList = (
+      matchId: number,
+      status: number,
+      teamAScore: string,
+      teamBScore: string,
+      note: string,
+      equation: string
+    ) => {
+      setMatches((prev) => {
+        let changed = false;
+        const next = prev.map((item) => {
+          if (Number(item.match_id) !== matchId) return item;
+          const nextResult = status === 2 ? (note || equation || '') : '';
+          const nextSub = status === 3 ? (note || 'In Progress') : '';
+          const resolvedA = teamAScore || item.teama?.scores_full || '';
+          const resolvedB = teamBScore || item.teamb?.scores_full || '';
+          if (
+            item.status === status &&
+            item.teama?.scores_full === resolvedA &&
+            item.teamb?.scores_full === resolvedB &&
+            item.status_subtext === nextSub &&
+            item.result_text === nextResult
+          ) {
+            return item;
+          }
+          changed = true;
+          return {
+            ...item,
+            status,
+            status_label: status === 3 ? 'LIVE' : '',
+            is_live: status === 3,
+            is_upcoming: status === 1,
+            teama: { ...item.teama, scores_full: resolvedA },
+            teamb: { ...item.teamb, scores_full: resolvedB },
+            result_text: nextResult,
+            status_subtext: nextSub,
+          };
+        });
+        return changed ? next : prev;
+      });
+    };
 
-    const syncLiveOdds = (mappedList: any[], immediate = false) => {
-      const targetIds = mappedList
-        .filter((m: any) => (m.is_live || m.is_upcoming) && getCategoryForMatch(m))
-        .slice(0, 10)
-        .map((m: any) => m.match_id);
-      if (targetIds.length === 0) return;
-
-      const run = () => {
-        if (cancelled) return;
-        void getMultipleMatchOdds(targetIds)
-          .then((multi) => {
-            if (!cancelled && multi) setOddsMap((prev) => ({ ...prev, ...multi }));
-          })
-          .catch(() => {});
-      };
-
-      if (immediate) {
-        run();
-      } else {
-        oddsDelayTimer = setTimeout(run, 900);
+    const ensurePushSubscriptions = (liveList: any[]) => {
+      const liveIds = liveList
+        .filter((m) => m.is_live && getCategoryForMatch(m))
+        .slice(0, 6)
+        .map((m) => Number(m.match_id));
+      const key = liveIds.join(',');
+      if (key === subscribedPushKey) return;
+      subscribedPushKey = key;
+      if (pushUnsubscribe) {
+        pushUnsubscribe();
+        pushUnsubscribe = null;
+      }
+      if (liveIds.length > 0) {
+        pushUnsubscribe = subscribeToMatchPushUpdates(liveIds, (id, payload) => {
+          if (cancelled) return;
+          const info = payload?.match_info || payload;
+          const live = payload?.live;
+          const status = Number(info?.status || 3);
+          const scoreA = info?.teama?.scores_full || info?.teama?.scores || '';
+          const scoreB = info?.teamb?.scores_full || info?.teamb?.scores || '';
+          const note = info?.status_note || live?.status_note || '';
+          const eq = info?.equation || '';
+          if (scoreA || scoreB || note || status === 2 || status === 4) {
+            applyPatchToMatchList(id, status, scoreA, scoreB, note, eq);
+          } else {
+            void getFullMatchData(id, true)
+              .then((full) => {
+                if (cancelled || !full?.match) return;
+                applyPatchToMatchList(
+                  id,
+                  Number(full.match.status || 3),
+                  full.match.teama?.scores_full || full.match.teama?.scores || '',
+                  full.match.teamb?.scores_full || full.match.teamb?.scores || '',
+                  full.match.status_note || '',
+                  full.match.equation || ''
+                );
+              })
+              .catch(() => {});
+          }
+        });
       }
     };
 
     const mergeLiveItems = (items: any[]) => {
+      const prevLiveIds = knownLiveIdsRef.current;
       const liveMapped = mapApiMatches(items);
-      hasLiveMatches = liveMapped.length > 0;
-      const liveById = new Map(liveMapped.map((m) => [m.match_id, m]));
+      const liveById = new Map(liveMapped.map((m) => [Number(m.match_id), m]));
+
+      // Any previously live match no longer in status=3 just completed/ended -> fetch final /info immediately
+      const transitionedIds = prevLiveIds.filter((id) => !liveById.has(id));
+      if (transitionedIds.length > 0) {
+        transitionedIds.slice(0, 3).forEach((id) => {
+          void getFullMatchData(id, true)
+            .then((full) => {
+              if (cancelled || !full?.match) return;
+              applyPatchToMatchList(
+                id,
+                Number(full.match.status || 2),
+                full.match.teama?.scores_full || full.match.teama?.scores || '',
+                full.match.teamb?.scores_full || full.match.teamb?.scores || '',
+                full.match.status_note || '',
+                full.match.equation || ''
+              );
+            })
+            .catch(() => {});
+        });
+      }
+
       setMatches((prev) => {
         let changed = false;
         const updated = prev.map((item) => {
-          const fresh = liveById.get(item.match_id);
+          const fresh = liveById.get(Number(item.match_id));
           if (!fresh) return item;
           if (
             item.status === fresh.status &&
@@ -354,26 +363,66 @@ export default function LiveScores() {
           return fresh;
         });
         liveMapped.forEach((lm) => {
-          if (!updated.some((u) => u.match_id === lm.match_id)) {
+          if (!updated.some((u) => Number(u.match_id) === Number(lm.match_id))) {
             changed = true;
             updated.unshift(lm);
           }
         });
+        if (changed) {
+          ensurePushSubscriptions(updated);
+        }
         return changed ? updated : prev;
       });
+      ensurePushSubscriptions(liveMapped);
       setSyncInfo(getLastSyncStatus());
-      syncLiveOdds(liveMapped, true);
+    };
+
+    // Keep featured live cards directly synchronized with /matches/{id}/info so cards NEVER lag behind MatchDetailPage
+    let lastFeaturedInfoSyncAt = 0;
+    const syncFeaturedLiveDetails = async (bypassCache = false) => {
+      const now = Date.now();
+      if (!bypassCache && now - lastFeaturedInfoSyncAt < 2500) return;
+      const featuredLive = matchesSnapshotRef.current
+        .filter((m) => m.is_live && getCategoryForMatch(m))
+        .slice(0, 6);
+      if (featuredLive.length === 0) return;
+      lastFeaturedInfoSyncAt = now;
+
+      await Promise.allSettled(
+        featuredLive.map(async (m) => {
+          const id = Number(m.match_id);
+          const full = await getFullMatchData(id, bypassCache);
+          if (cancelled || !full?.match) return;
+          applyPatchToMatchList(
+            id,
+            Number(full.match.status || 3),
+            full.match.teama?.scores_full || full.match.teama?.scores || '',
+            full.match.teamb?.scores_full || full.match.teamb?.scores || '',
+            full.match.status_note || '',
+            full.match.equation || ''
+          );
+        })
+      );
     };
 
     let pollTimer: ReturnType<typeof setTimeout> | null = null;
     let pollInFlight = false;
 
-    const scheduleNextLivePoll = (delayMs = 1000) => {
+    const resolvePollDelayMs = () => {
+      if (knownLiveIdsRef.current.length > 0) return 1500;
+      const nowSec = Math.floor(Date.now() / 1000);
+      const hasImminentUpcoming = matchesSnapshotRef.current.some(
+        (m) => m.is_upcoming && m.timestamp_start > 0 && m.timestamp_start <= nowSec + 120
+      );
+      return hasImminentUpcoming ? 3000 : 12000;
+    };
+
+    const scheduleNextLivePoll = (delayMs?: number) => {
       if (cancelled) return;
       if (pollTimer) clearTimeout(pollTimer);
       pollTimer = setTimeout(() => {
-        void refreshLiveOnly();
-      }, delayMs);
+        void refreshLiveOnly(false);
+      }, delayMs ?? resolvePollDelayMs());
     };
 
     const fetchInitialMatches = async () => {
@@ -383,10 +432,10 @@ export default function LiveScores() {
         const items = res?.items || [];
         if (items.length > 0) {
           const mappedApi = mapApiMatches(items);
-          hasLiveMatches = mappedApi.some((m) => m.is_live);
           setMatches(mappedApi);
+          ensurePushSubscriptions(mappedApi);
           setSyncInfo(getLastSyncStatus());
-          syncLiveOdds(mappedApi, true);
+          void syncFeaturedLiveDetails(false);
         } else {
           setMatches((prev) => (prev.length > 0 ? prev : []));
         }
@@ -396,34 +445,35 @@ export default function LiveScores() {
         }
       } finally {
         if (!cancelled) setLoading(false);
-        scheduleNextLivePoll(1000);
+        scheduleNextLivePoll();
       }
     };
 
     const refreshLiveOnly = async (bypassCache = false) => {
       if (
         cancelled ||
-        !hasLiveMatches ||
         pollInFlight ||
         (typeof document !== 'undefined' && document.hidden) ||
         (typeof navigator !== 'undefined' && navigator.onLine === false)
       ) {
         setSyncInfo(getLastSyncStatus());
-        scheduleNextLivePoll(1000);
+        scheduleNextLivePoll();
         return;
       }
       pollInFlight = true;
       try {
-        // Refresh ONLY live matches with 1s non-overlapping cadence aligned with Edge cache
-        const liveRes = await getLiveMatches(bypassCache);
-        if (!cancelled && liveRes?.items) {
-          mergeLiveItems(liveRes.items);
+        const [liveRes] = await Promise.allSettled([
+          getLiveMatches(bypassCache),
+          syncFeaturedLiveDetails(bypassCache),
+        ]);
+        if (!cancelled && liveRes.status === 'fulfilled' && liveRes.value?.items) {
+          mergeLiveItems(liveRes.value.items);
         }
       } catch {
         setSyncInfo(getLastSyncStatus());
       } finally {
         pollInFlight = false;
-        scheduleNextLivePoll(1000);
+        scheduleNextLivePoll();
       }
     };
 
@@ -435,6 +485,18 @@ export default function LiveScores() {
         if (!cancelled) void refreshLiveOnly(true);
       }
     );
+
+    const unsubscribeLocalSummary = subscribeToLiveMatchSummary((patch) => {
+      if (cancelled) return;
+      applyPatchToMatchList(
+        patch.match_id,
+        patch.status,
+        patch.teama_scores_full,
+        patch.teamb_scores_full,
+        patch.status_note,
+        patch.equation
+      );
+    });
 
     fetchInitialMatches();
     const onResume = () => {
@@ -451,9 +513,10 @@ export default function LiveScores() {
 
     return () => {
       cancelled = true;
-      if (oddsDelayTimer) clearTimeout(oddsDelayTimer);
       if (pollTimer) clearTimeout(pollTimer);
+      if (pushUnsubscribe) pushUnsubscribe();
       unsubscribeRealtime();
+      unsubscribeLocalSummary();
       if (typeof document !== 'undefined') {
         document.removeEventListener('visibilitychange', onResume);
       }
@@ -522,6 +585,11 @@ export default function LiveScores() {
     });
   }, [matches, activeTab]);
 
+  const hasOverflow = useHorizontalOverflow(
+    scrollRef,
+    `${activeTab}-${filteredMatches.length}-${loading}`
+  );
+
   return (
     <section id="live-matches" className="pt-4 pb-5 sm:pt-5 sm:pb-6 bg-white select-none">
       <div className="max-w-[1480px] mx-auto px-3 sm:px-5 lg:px-6">
@@ -572,37 +640,34 @@ export default function LiveScores() {
               {[1, 2, 3, 4].map((i) => (
                 <div
                   key={i}
-                  className="w-[224px] sm:w-[250px] md:w-[265px] h-[156px] bg-white rounded-xl border border-gray-200/80 p-3.5 flex flex-col justify-between shrink-0 shadow-2xs animate-pulse"
+                  className="w-[260px] sm:w-[278px] md:w-[292px] h-[132px] bg-white rounded-md border border-gray-200/90 p-3.5 flex flex-col justify-between shrink-0 shadow-xs animate-pulse"
                 >
-                  <div className="flex items-center justify-between mb-2">
-                    <div className="h-3 w-28 bg-gray-200/80 rounded" />
-                    <div className="h-3 w-8 bg-gray-200/80 rounded" />
+                  <div className="flex items-center justify-between">
+                    <div className="h-3 w-32 bg-gray-200/80 rounded" />
+                    <div className="h-4 w-12 bg-gray-200/80 rounded-full" />
                   </div>
                   <div className="space-y-2 my-1">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
-                        <div className="w-5 h-5 rounded-full bg-gray-200/80" />
-                        <div className="h-3.5 w-16 bg-gray-200/80 rounded" />
+                        <div className="w-5 h-3.5 rounded-xs bg-gray-200/80" />
+                        <div className="h-3.5 w-14 bg-gray-200/80 rounded" />
                       </div>
-                      <div className="h-3.5 w-12 bg-gray-200/80 rounded" />
+                      <div className="h-4 w-20 bg-gray-200/80 rounded" />
                     </div>
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
-                        <div className="w-5 h-5 rounded-full bg-gray-200/80" />
-                        <div className="h-3.5 w-20 bg-gray-200/80 rounded" />
+                        <div className="w-5 h-3.5 rounded-xs bg-gray-200/80" />
+                        <div className="h-3.5 w-14 bg-gray-200/80 rounded" />
                       </div>
-                      <div className="h-3.5 w-14 bg-gray-200/80 rounded" />
+                      <div className="h-4 w-20 bg-gray-200/80 rounded" />
                     </div>
                   </div>
-                  <div className="pt-2 border-t border-gray-100 flex items-center justify-between">
-                    <div className="h-2.5 w-28 bg-gray-100 rounded" />
-                    <div className="h-2.5 w-8 bg-gray-100 rounded" />
-                  </div>
+                  <div className="h-3 w-40 bg-gray-100 rounded" />
                 </div>
               ))}
             </div>
           ) : filteredMatches.length === 0 ? (
-            <div className="py-6 text-center bg-gray-50 rounded-xl border border-dashed border-gray-200">
+            <div className="py-6 text-center bg-gray-50 rounded-md border border-dashed border-gray-200">
               <p className="text-xs sm:text-sm text-gray-500 font-medium">
                 No matches available in this tab right now.
               </p>
@@ -612,198 +677,29 @@ export default function LiveScores() {
               ref={scrollRef}
               className="flex gap-2.5 sm:gap-3 overflow-x-auto pb-2 pt-1 scrollbar-hide snap-x snap-mandatory animate-in fade-in duration-300"
             >
-              {filteredMatches.map((match, idx) => {
-                const isUpcoming = match.is_upcoming || match.status === 1;
-                const teamAScore = parseScoreAndOvers(match.teama?.scores_full);
-                const teamBScore = parseScoreAndOvers(match.teamb?.scores_full);
-
-                return (
-                  <Link
-                    key={`${match.match_id}-${idx}`}
-                    to={`/match/${match.match_id}?tab=scorecard`}
-                    className="group/card w-[224px] sm:w-[250px] md:w-[265px] min-h-[156px] bg-white rounded-xl border border-gray-200 shadow-2xs hover:shadow-md hover:border-gray-300 hover:-translate-y-0.5 transition-[transform,box-shadow,border-color] duration-200 flex flex-col justify-between shrink-0 snap-start overflow-hidden font-match-card"
-                  >
-                    {/* Top Card Body */}
-                    <div className="p-3.5 pb-2.5 flex-1 flex flex-col justify-between">
-                      {/* Header line: Title & Live Badge */}
-                      <div className="flex items-center justify-between mb-2 gap-1.5 min-h-[18px]">
-                        <span className="text-[11px] font-medium text-gray-500 truncate max-w-[170px]">
-                          {match.title}
-                        </span>
-                        {match.is_live || match.status_label === 'LIVE' ? (
-                          <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9.5px] font-extrabold uppercase tracking-wider text-emerald-600 bg-emerald-50/90 border border-emerald-400/60 shrink-0">
-                            LIVE
-                          </span>
-                        ) : null}
-                      </div>
-
-                      {/* Teams and Scores Area */}
-                      <div className="space-y-1.5 my-1">
-                        {/* Team A Row */}
-                        <div className="flex items-center justify-between min-h-[22px]">
-                          <div className="flex items-center gap-2 min-w-0">
-                            <TeamFlag
-                              teamName={match.teama?.name}
-                              shortName={match.teama?.short_name}
-                              logoUrl={match.teama?.logo_url}
-                              size="xs"
-                            />
-                            <span className="font-semibold text-xs sm:text-[13px] text-gray-800 tracking-tight truncate">
-                              {match.teama?.short_name || match.teama?.name}
-                            </span>
-                          </div>
-
-                          {/* Right side: Score or Upcoming Date or Delayed Badge */}
-                          <div className="shrink-0 pl-2 text-right">
-                            {isUpcoming ? (
-                              <span className="text-[11px] font-medium text-gray-500 block leading-tight">
-                                {match.upcoming_date || ''}
-                              </span>
-                            ) : match.match_badge ? (
-                              <span className="inline-block px-2 py-0.5 rounded bg-amber-50 text-amber-700 text-[10px] font-bold border border-amber-200/80">
-                                {match.match_badge}
-                              </span>
-                            ) : teamAScore.score ? (
-                              <span className="font-live-score font-bold text-gray-950 text-sm sm:text-[15px] tracking-tight">
-                                {teamAScore.score}
-                                {teamAScore.overs && (
-                                  <span className="font-match-card font-normal text-gray-400 text-[11px] ml-1">
-                                    {teamAScore.overs}
-                                  </span>
-                                )}
-                              </span>
-                            ) : null}
-                          </div>
-                        </div>
-
-                        {/* Team B Row */}
-                        <div className="flex items-center justify-between min-h-[22px]">
-                          <div className="flex items-center gap-2 min-w-0">
-                            <TeamFlag
-                              teamName={match.teamb?.name}
-                              shortName={match.teamb?.short_name}
-                              logoUrl={match.teamb?.logo_url}
-                              size="xs"
-                            />
-                            <span className="font-semibold text-xs sm:text-[13px] text-gray-800 tracking-tight truncate">
-                              {match.teamb?.short_name || match.teamb?.name}
-                            </span>
-                          </div>
-
-                          {/* Right side: Score or Upcoming Time */}
-                          <div className="shrink-0 pl-2 text-right">
-                            {isUpcoming ? (
-                              <span className="font-live-score font-bold text-gray-900 text-sm block leading-tight">
-                                {match.upcoming_time || ''}
-                              </span>
-                            ) : teamBScore.score ? (
-                              <span className="font-live-score font-bold text-gray-950 text-sm sm:text-[15px] tracking-tight">
-                                {teamBScore.score}
-                                {teamBScore.overs && (
-                                  <span className="font-match-card font-normal text-gray-400 text-[11px] ml-1">
-                                    {teamBScore.overs}
-                                  </span>
-                                )}
-                              </span>
-                            ) : null}
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Result / Status subtext line with Smooth Scrolling Marquee */}
-                      <div className="min-h-[18px] flex items-center mt-1.5 overflow-hidden w-full relative">
-                        {(() => {
-                          const statusText =
-                            [match.result_text, match.status_subtext].filter(Boolean).join(' • ') ||
-                            (isUpcoming
-                              ? match.upcoming_full
-                                ? `Starts ${match.upcoming_full}`
-                                : `Starts ${match.upcoming_date} • ${match.upcoming_time} IST`
-                              : '');
-
-                          if (!statusText) return <div className="h-[18px]" />;
-
-                          return (
-                            <p
-                              title={statusText}
-                              className="text-[11px] font-medium text-[#1a73e8] tracking-tight truncate w-full"
-                            >
-                              {statusText}
-                            </p>
-                          );
-                        })()}
-                      </div>
-                    </div>
-
-                    {/* Card Footer Bar: Live Odds / Schedule > | Scorecard > */}
-                    <div className="bg-gray-50/90 border-t border-gray-100 px-3.5 py-2 flex items-center justify-between text-[11px] font-semibold text-gray-500 font-btn-action">
-                      {(() => {
-                        const matchOdds = oddsMap[String(match.match_id)]?.live_odds?.matchodds;
-                        const backA = matchOdds?.teama?.back;
-                        const backB = matchOdds?.teamb?.back;
-                        if (backA && backB && Number(backA) > 0 && Number(backB) > 0) {
-                          const favName = Number(backA) <= Number(backB)
-                            ? match.teama?.short_name
-                            : match.teamb?.short_name;
-                          const favOdd = Number(backA) <= Number(backB) ? backA : backB;
-                          return (
-                            <span className="inline-flex items-center gap-1 text-[10.5px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200/70 font-numeric">
-                              {favName} {favOdd}
-                            </span>
-                          );
-                        }
-                        return match.has_points_table !== false ? (
-                          <span className="hover:text-red-600 transition-colors">
-                            Schedule &gt;
-                          </span>
-                        ) : (
-                          <span />
-                        );
-                      })()}
-                      <span className="text-red-600 font-extrabold hover:text-red-700 flex items-center gap-0.5 group-hover/card:translate-x-0.5 transition-transform">
-                        Scorecard &gt;
-                      </span>
-                    </div>
-                  </Link>
-                );
-              })}
+              {filteredMatches.map((match) => (
+                <MatchScoreCard
+                  key={match.match_id}
+                  match={match}
+                  className="w-[260px] sm:w-[278px] md:w-[292px] shrink-0 snap-start"
+                />
+              ))}
             </div>
           )}
         </div>
 
-        {/* Centered All Fixtures Action Button & Left/Right Scroll Arrows */}
-        <div className="flex items-center justify-center gap-2.5 sm:gap-3.5 mt-3.5 pt-1">
-          <button
-            type="button"
-            onClick={() => scroll('left')}
-            aria-label="Scroll left"
-            className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-white border border-gray-200 text-gray-700 shadow-2xs hover:bg-gray-50 hover:text-red-600 hover:border-red-300 flex items-center justify-center cursor-pointer transition-[background-color,border-color,color,transform] active:scale-95 shrink-0"
-          >
-            <ChevronLeft className="w-4 h-4 stroke-[2.5]" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setActiveTab('featured');
-              scrollRef.current?.scrollTo({ left: 0, behavior: 'smooth' });
-              setIsModalOpen(true);
-            }}
-            className="px-4 py-1.5 sm:px-5 sm:py-2 rounded-full bg-white hover:bg-red-50/70 border border-gray-200 hover:border-red-300 text-xs sm:text-sm font-extrabold text-red-600 hover:text-red-700 flex items-center gap-1.5 transition-[background-color,border-color,color,transform] shadow-2xs active:scale-95 cursor-pointer"
-          >
-            <span>All Fixtures</span>
-            <span>→</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => scroll('right')}
-            aria-label="Scroll right"
-            className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-white border border-gray-200 text-gray-700 shadow-2xs hover:bg-gray-50 hover:text-red-600 hover:border-red-300 flex items-center justify-center cursor-pointer transition-[background-color,border-color,color,transform] active:scale-95 shrink-0"
-          >
-            <ChevronRight className="w-4 h-4 stroke-[2.5]" />
-          </button>
-        </div>
+        {/* Separate Minimal-Radius Carousel Arrows (only when overflowing) & All Fixtures Trigger */}
+        <CarouselControls
+          hasOverflow={hasOverflow}
+          onPrev={() => scroll('left')}
+          onNext={() => scroll('right')}
+          actionLabel="All Fixtures"
+          onAction={() => {
+            setActiveTab('featured');
+            scrollRef.current?.scrollTo({ left: 0, behavior: 'smooth' });
+            setIsModalOpen(true);
+          }}
+        />
       </div>
 
       {/* All Fixtures & Matches Full View Modal */}
