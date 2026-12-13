@@ -10,7 +10,6 @@ import {
   Coins,
   Activity,
   ExternalLink,
-  TrendingUp,
 } from 'lucide-react';
 import {
   getFullMatchData,
@@ -19,15 +18,16 @@ import {
   publishLiveMatchSummary,
   formatCompactScoreParts,
   getMatchInningsCommentary,
-  getMatchOdds,
   getMatchStatusLabel,
   formatMatchDate,
 } from '../services/cricketApi';
 import { subscribeToMatchLiveStream } from '../services/liveStreamService';
 import TeamFlag from '../components/common/TeamFlag';
-import { HighlightedStatusText } from '../components/common/MatchScoreCard';
+import { HighlightedStatusText, formatIndianDateTime } from '../components/common/MatchScoreCard';
 import PlayerStatsModal from '../components/common/PlayerStatsModal';
 import MatchStatsChartsPanel from '../components/match/MatchStatsChartsPanel';
+import MatchInfoTabPanel from '../components/match/MatchInfoTabPanel';
+import { MatchOddsCompactCard } from '../components/match/MatchOddsPanel';
 import LiveEventCelebration, { type LiveCelebrationEvent } from '../components/match/LiveEventCelebration';
 import type {
   FullMatchData,
@@ -248,12 +248,15 @@ function renderCompactBroadcastScore(
   const { previous, score, overs } = formatCompactScoreParts(rawScore);
 
   if (!score) {
-    if (yetToBat || isUpcoming) {
+    if (yetToBat) {
       return (
         <span className={size === 'desktop' ? 'text-sm sm:text-base font-medium text-gray-500' : 'text-xs font-medium text-gray-500'}>
           Yet to bat
         </span>
       );
+    }
+    if (isUpcoming) {
+      return null;
     }
     return (
       <span className={size === 'desktop' ? 'text-xl font-bold text-gray-400' : 'text-xs font-medium text-gray-400'}>
@@ -474,9 +477,17 @@ export default function MatchDetailPage() {
           setActiveInnings(fullData.scorecard.innings.length - 1);
         }
 
-        // Determine active tab: query param or default to Live & Commentary
+        // Determine active tab: pre-match upcoming fixtures open on Match Info; live/completed default to Live & Commentary
+        const isUpcomingMatch = Number(fullData.match?.status) === 1;
+        const hasAction =
+          !isUpcomingMatch ||
+          (fullData.scorecard?.innings?.length || 0) > 0 ||
+          (fullData.live?.commentaries?.length || 0) > 0;
         const requestedTab = searchParams.get('tab');
-        if (
+
+        if (!hasAction) {
+          setActiveTab(requestedTab === 'playing11' ? 'playing11' : 'info');
+        } else if (
           requestedTab === 'scorecard' ||
           requestedTab === 'commentary' ||
           requestedTab === 'stats' ||
@@ -621,21 +632,6 @@ export default function MatchDetailPage() {
       sub.unsubscribe();
     };
   }, [matchId, matchLiveStatus, Boolean(data?.match)]);
-
-  // Fetch pre-match odds once for upcoming matches (live matches receive odds via liveStreamService)
-  const matchUpcomingStatus = data?.match?.status === 1;
-  useEffect(() => {
-    if (!matchId || !matchUpcomingStatus) return;
-    let active = true;
-    getMatchOdds(matchId)
-      .then((res) => {
-        if (active && res) setStreamOdds(res);
-      })
-      .catch(() => { });
-    return () => {
-      active = false;
-    };
-  }, [matchId, matchUpcomingStatus]);
 
   // Fetch per-inning commentary via Match Innings Commentary API when user selects an innings
   useEffect(() => {
@@ -807,6 +803,12 @@ export default function MatchDetailPage() {
   const isLive = match.status === 3;
   const isUpcoming = match.status === 1;
   const innings: Innings[] = scorecard?.innings || [];
+  const hasMatchAction = !isUpcoming || innings.length > 0 || liveLatestCommentaries.length > 0;
+  const upcomingTiming = formatIndianDateTime(
+    match.date_start_ist,
+    match.date_start,
+    match.timestamp_start
+  );
 
   // Playing XI squads
   const teamASquads: SquadPlayer[] = playing11?.teama?.squads || [];
@@ -901,16 +903,22 @@ export default function MatchDetailPage() {
                 </span>
               </div>
               <div className="font-numeric leading-none">
-                {renderCompactBroadcastScore(
-                  match.teama?.scores_full ||
-                  (match.teama?.scores && match.teama?.overs
-                    ? `${match.teama.scores} (${match.teama.overs} ov)`
-                    : match.teama?.scores),
-                  {
-                    isUpcoming,
-                    yetToBat: isLive && !(match.teama?.scores_full || match.teama?.scores) && Boolean(match.teamb?.scores_full || match.teamb?.scores),
-                    size: 'mobile',
-                  }
+                {isUpcoming && !(match.teama?.scores_full || match.teama?.scores) ? (
+                  <span className="text-[11px] font-medium text-gray-500">
+                    {upcomingTiming.relativeDate || upcomingTiming.date || 'Upcoming'}
+                  </span>
+                ) : (
+                  renderCompactBroadcastScore(
+                    match.teama?.scores_full ||
+                    (match.teama?.scores && match.teama?.overs
+                      ? `${match.teama.scores} (${match.teama.overs} ov)`
+                      : match.teama?.scores),
+                    {
+                      isUpcoming,
+                      yetToBat: isLive && !(match.teama?.scores_full || match.teama?.scores) && Boolean(match.teamb?.scores_full || match.teamb?.scores),
+                      size: 'mobile',
+                    }
+                  )
                 )}
               </div>
             </div>
@@ -929,25 +937,35 @@ export default function MatchDetailPage() {
                 </span>
               </div>
               <div className="font-numeric leading-none">
-                {renderCompactBroadcastScore(
-                  match.teamb?.scores_full ||
-                  (match.teamb?.scores && match.teamb?.overs
-                    ? `${match.teamb.scores} (${match.teamb.overs} ov)`
-                    : match.teamb?.scores),
-                  {
-                    isUpcoming,
-                    yetToBat: isLive && !(match.teamb?.scores_full || match.teamb?.scores) && Boolean(match.teama?.scores_full || match.teama?.scores),
-                    size: 'mobile',
-                  }
+                {isUpcoming && !(match.teamb?.scores_full || match.teamb?.scores) ? (
+                  <span className="font-live-score font-extrabold text-gray-900 text-[14px]">
+                    {upcomingTiming.time || 'Scheduled'}
+                  </span>
+                ) : (
+                  renderCompactBroadcastScore(
+                    match.teamb?.scores_full ||
+                    (match.teamb?.scores && match.teamb?.overs
+                      ? `${match.teamb.scores} (${match.teamb.overs} ov)`
+                      : match.teamb?.scores),
+                    {
+                      isUpcoming,
+                      yetToBat: isLive && !(match.teamb?.scores_full || match.teamb?.scores) && Boolean(match.teama?.scores_full || match.teama?.scores),
+                      size: 'mobile',
+                    }
+                  )
                 )}
               </div>
             </div>
           </div>
 
-          {/* Result / Equation */}
-          {(match.equation || match.status_note) && (
+          {/* Result / Equation / Pre-Match Start */}
+          {(match.equation || match.status_note || isUpcoming) && (
             <div className="pt-2 border-t border-gray-100 text-[11.5px] font-normal text-gray-700">
-              <HighlightedStatusText text={match.equation || match.status_note} />
+              {match.equation || match.status_note ? (
+                <HighlightedStatusText text={match.equation || match.status_note} />
+              ) : (
+                <span className="text-gray-500">Match yet to start</span>
+              )}
             </div>
           )}
         </div>
@@ -1034,6 +1052,16 @@ export default function MatchDetailPage() {
                     <Radio className="w-3 h-3 animate-pulse" /> LIVE
                   </span>
                 )}
+                {isUpcoming && upcomingTiming.time && (
+                  <div className="mt-1.5 flex flex-col items-center leading-tight font-numeric">
+                    <span className="text-[10px] font-bold text-[#1e40af] uppercase">
+                      {upcomingTiming.relativeDate || upcomingTiming.date}
+                    </span>
+                    <span className="text-[11px] font-extrabold text-gray-900 whitespace-nowrap">
+                      {upcomingTiming.time} IST
+                    </span>
+                  </div>
+                )}
               </div>
 
               {/* Team B */}
@@ -1088,10 +1116,10 @@ export default function MatchDetailPage() {
                   {match.venue.location ? `, ${match.venue.location}` : ''}
                 </span>
               )}
-              {match.date_start && (
+              {(match.date_start_ist || match.date_start) && (
                 <span className="flex items-center gap-1.5 font-medium">
                   <Calendar className="w-3.5 h-3.5 text-gray-400" />
-                  {formatMatchDate(match.date_start)}
+                  {upcomingTiming.fullIst || formatMatchDate(match.date_start)}
                 </span>
               )}
               {match.toss?.text && (
@@ -1421,132 +1449,50 @@ export default function MatchDetailPage() {
         )}
 
         {/* ============================================================ */}
-        {/* COMPACT INLINE MATCH ODDS & WIN PROBABILITY BAR               */}
+        {/* COMPACT INLINE MATCH ODDS & WIN PROBABILITY BAR (Live Only)  */}
         {/* ============================================================ */}
-        {(() => {
-          const liveOddsObj =
-            streamOdds?.live_odds && !Array.isArray(streamOdds.live_odds)
-              ? streamOdds.live_odds
-              : null;
-          const mOdds = liveOddsObj?.matchodds;
-          const backA = Number(mOdds?.teama?.back || 0);
-          const backB = Number(mOdds?.teamb?.back || 0);
-          const backDraw = Number(mOdds?.draw?.back || 0);
-          if (!mOdds || (!backA && !backB)) return null;
-
-          const rawA = backA > 1 ? 100 / backA : 0;
-          const rawB = backB > 1 ? 100 / backB : 0;
-          const rawD = backDraw > 1 ? 100 / backDraw : 0;
-          const sum = rawA + rawB + rawD;
-          const pctA = sum > 0 ? Math.round((rawA / sum) * 100) : 0;
-          const pctD = sum > 0 ? Math.round((rawD / sum) * 100) : 0;
-          const pctB = sum > 0 ? Math.max(0, 100 - pctA - pctD) : 0;
-
-          const oddsItems = [
-            {
-              key: 'teama',
-              label: match.teama?.short_name || 'Team A',
-              back: mOdds.teama?.back,
-              lay: mOdds.teama?.lay,
-            },
-            ...(mOdds.draw && backDraw > 0
-              ? [
-                {
-                  key: 'draw',
-                  label: 'Draw',
-                  back: mOdds.draw?.back,
-                  lay: mOdds.draw?.lay,
-                },
-              ]
-              : []),
-            {
-              key: 'teamb',
-              label: match.teamb?.short_name || 'Team B',
-              back: mOdds.teamb?.back,
-              lay: mOdds.teamb?.lay,
-            },
-          ];
-
-          return (
-            <div className="bg-white border border-gray-200 rounded-md p-3.5 sm:p-4 shadow-xs space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2.5">
-                <div className="flex items-center gap-2">
-                  <TrendingUp className="w-4 h-4 text-red-600 shrink-0" />
-                  <span className="text-xs sm:text-sm font-extrabold text-gray-900 tracking-tight">
-                    Win Probability &amp; Match Odds
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  {oddsItems.map((item) => (
-                    <div
-                      key={item.key}
-                      className="inline-flex items-center gap-1.5 bg-gray-50 border border-gray-200 rounded-md px-2 py-1 text-[11px] font-numeric"
-                    >
-                      <span className="font-bold text-gray-900 pr-0.5">{item.label}</span>
-                      <span className="px-1.5 py-0.5 rounded-[4px] bg-sky-50 text-sky-700 border border-sky-200/80 font-bold min-w-[30px] text-center">
-                        {item.back || '—'}
-                      </span>
-                      <span className="px-1.5 py-0.5 rounded-[4px] bg-rose-50 text-rose-700 border border-rose-200/80 font-bold min-w-[30px] text-center">
-                        {item.lay || '—'}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {sum > 0 && (
-                <div className="space-y-1.5 pt-0.5">
-                  <div className="flex items-center justify-between text-[11px] font-numeric">
-                    <span className="inline-flex items-center gap-1.5 text-gray-700">
-                      <span className="w-2 h-2 rounded-xs bg-blue-600 shrink-0" />
-                      <span className="font-semibold">{match.teama?.short_name || 'Team A'}</span>
-                      <strong className="font-extrabold text-gray-950">{pctA}%</strong>
-                    </span>
-                    {pctD > 0 && (
-                      <span className="inline-flex items-center gap-1.5 text-gray-600">
-                        <span className="w-2 h-2 rounded-xs bg-slate-300 shrink-0" />
-                        <span className="font-semibold">Draw</span>
-                        <strong className="font-extrabold text-gray-900">{pctD}%</strong>
-                      </span>
-                    )}
-                    <span className="inline-flex items-center gap-1.5 text-gray-700">
-                      <span className="w-2 h-2 rounded-xs bg-red-600 shrink-0" />
-                      <span className="font-semibold">{match.teamb?.short_name || 'Team B'}</span>
-                      <strong className="font-extrabold text-gray-950">{pctB}%</strong>
-                    </span>
-                  </div>
-                  <div className="h-2 w-full rounded-[4px] overflow-hidden flex gap-0.5 bg-gray-100">
-                    <div style={{ width: `${pctA}%` }} className="bg-blue-600 transition-all duration-300" />
-                    {pctD > 0 && (
-                      <div style={{ width: `${pctD}%` }} className="bg-slate-300 transition-all duration-300" />
-                    )}
-                    <div style={{ width: `${pctB}%` }} className="bg-red-600 transition-all duration-300" />
-                  </div>
-                </div>
-              )}
-            </div>
-          );
-        })()}
+        {isLive && (
+          <MatchOddsCompactCard
+            odds={streamOdds}
+            teamALabel={match.teama?.short_name || 'Team A'}
+            teamBLabel={match.teamb?.short_name || 'Team B'}
+          />
+        )}
 
         {/* ============================================================ */}
         {/* 3. SECTION NAVIGATION TABS (Consistent font-bold, zero shift) */}
         {/* ============================================================ */}
         <div className="border-b border-gray-200 bg-white sm:bg-transparent -mx-3 sm:mx-0">
           <div className="flex flex-nowrap items-center gap-5 sm:gap-8 px-3 sm:px-0 overflow-x-auto scrollbar-hide touch-pan-x text-xs sm:text-sm font-bold">
-            {(
-              [
-                { id: 'commentary', label: 'Live & Commentary' },
-                { id: 'scorecard', label: 'Scorecard' },
-                { id: 'stats', label: 'Stats & Charts' },
-                { id: 'playing11', label: 'Playing XI' },
-                { id: 'info', label: 'Match Info' },
-              ] as const
+            {(hasMatchAction
+              ? [
+                  { id: 'commentary', label: 'Live & Commentary' },
+                  { id: 'scorecard', label: 'Scorecard' },
+                  { id: 'stats', label: 'Stats & Charts' },
+                  {
+                    id: 'playing11',
+                    label:
+                      teamAPlaying11.length > 0 || teamBPlaying11.length > 0
+                        ? 'Playing XI'
+                        : 'Squads',
+                  },
+                  { id: 'info', label: 'Match Info' },
+                ]
+              : [
+                  { id: 'info', label: 'Match Info' },
+                  {
+                    id: 'playing11',
+                    label:
+                      teamAPlaying11.length > 0 || teamBPlaying11.length > 0
+                        ? 'Playing XI'
+                        : 'Squads',
+                  },
+                ]
             ).map((tab) => (
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => setActiveTab(tab.id)}
+                onClick={() => setActiveTab(tab.id as any)}
                 className={`py-2.5 relative whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                   activeTab === tab.id
                     ? 'text-red-600 after:content-[""] after:absolute after:bottom-0 after:left-0 after:right-0 after:h-[2.5px] after:bg-red-600'
@@ -2083,6 +2029,16 @@ export default function MatchDetailPage() {
         {/* ============================================================ */}
         {activeTab === 'playing11' && (
           <div className="space-y-6">
+            {teamASquads.length === 0 && teamBSquads.length === 0 ? (
+              <div className="bg-white border border-gray-200 rounded-md p-10 text-center space-y-2 shadow-xs">
+                <p className="text-sm font-bold text-gray-800">
+                  Playing XI &amp; Squads Not Announced Yet
+                </p>
+                <p className="text-xs text-gray-500 max-w-md mx-auto">
+                  Confirmed lineups are typically released right after the toss (~30 minutes before start).
+                </p>
+              </div>
+            ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               {/* Team A Playing XI */}
               <div className="bg-white border border-gray-200 rounded-md overflow-hidden shadow-xs">
@@ -2097,7 +2053,9 @@ export default function MatchDetailPage() {
                     <div>
                       <h4 className="font-extrabold text-sm text-gray-900">{match.teama?.name}</h4>
                       <span className="text-[10px] text-gray-500 uppercase tracking-wider font-bold">
-                        Playing XI ({teamAPlaying11.length > 0 ? teamAPlaying11.length : teamASquads.slice(0, 11).length})
+                        {teamAPlaying11.length > 0
+                          ? `Playing XI (${teamAPlaying11.length})`
+                          : `Squad (${teamASquads.length})`}
                       </span>
                     </div>
                   </div>
@@ -2105,7 +2063,7 @@ export default function MatchDetailPage() {
                 </div>
 
                 <div className="p-3 divide-y divide-gray-100">
-                  {(teamAPlaying11.length > 0 ? teamAPlaying11 : teamASquads.slice(0, 11)).map(
+                  {(teamAPlaying11.length > 0 ? teamAPlaying11 : teamASquads).map(
                     (player, idx) => (
                       <button
                         key={idx}
@@ -2176,7 +2134,9 @@ export default function MatchDetailPage() {
                     <div>
                       <h4 className="font-extrabold text-sm text-gray-900">{match.teamb?.name}</h4>
                       <span className="text-[10px] text-gray-500 uppercase tracking-wider font-bold">
-                        Playing XI ({teamBPlaying11.length > 0 ? teamBPlaying11.length : teamBSquads.slice(0, 11).length})
+                        {teamBPlaying11.length > 0
+                          ? `Playing XI (${teamBPlaying11.length})`
+                          : `Squad (${teamBSquads.length})`}
                       </span>
                     </div>
                   </div>
@@ -2184,7 +2144,7 @@ export default function MatchDetailPage() {
                 </div>
 
                 <div className="p-3 divide-y divide-gray-100">
-                  {(teamBPlaying11.length > 0 ? teamBPlaying11 : teamBSquads.slice(0, 11)).map(
+                  {(teamBPlaying11.length > 0 ? teamBPlaying11 : teamBSquads).map(
                     (player, idx) => (
                       <button
                         key={idx}
@@ -2242,95 +2202,26 @@ export default function MatchDetailPage() {
                 )}
               </div>
             </div>
+            )}
           </div>
         )}
 
         {/* ============================================================ */}
-        {/* TAB 4: MATCH INFORMATION                                     */}
+        {/* TAB 4: MATCH INFORMATION (Venue Stats, Squads, Form, H2H)    */}
         {/* ============================================================ */}
-        {activeTab === 'info' && (
-          <div className="bg-white border border-gray-200 rounded-md p-6 shadow-xs space-y-4">
-            <h3 className="font-extrabold text-base text-gray-900 border-b border-gray-100 pb-3">
-              Match Information
-            </h3>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-              <div className="bg-gray-50 border border-gray-200 p-3.5 rounded-md">
-                <span className="text-gray-500 block mb-1 font-bold uppercase text-[10px]">
-                  Series / Tournament
-                </span>
-                <span className="text-gray-900 font-bold text-sm">
-                  {match.competition?.title || 'Bilateral Series'}
-                </span>
-              </div>
-
-              <div className="bg-gray-50 border border-gray-200 p-3.5 rounded-md">
-                <span className="text-gray-500 block mb-1 font-bold uppercase text-[10px]">
-                  Match Format
-                </span>
-                <span className="text-gray-900 font-bold text-sm">
-                  {match.format_str || 'Cricket Match'}
-                </span>
-              </div>
-
-              <div className="bg-gray-50 border border-gray-200 p-3.5 rounded-md">
-                <span className="text-gray-500 block mb-1 font-bold uppercase text-[10px]">
-                  Venue & City
-                </span>
-                <span className="text-gray-900 font-bold text-sm">
-                  {match.venue?.name || 'Cricket Ground'}, {match.venue?.location || match.venue?.country || ''}
-                </span>
-              </div>
-
-              <div className="bg-gray-50 border border-gray-200 p-3.5 rounded-md">
-                <span className="text-gray-500 block mb-1 font-bold uppercase text-[10px]">
-                  Toss Result
-                </span>
-                <span className="text-gray-900 font-bold text-sm">
-                  {match.toss?.text || 'Toss has not taken place yet'}
-                </span>
-              </div>
-
-              <div className="bg-gray-50 border border-gray-200 p-3.5 rounded-md">
-                <span className="text-gray-500 block mb-1 font-bold uppercase text-[10px]">
-                  Umpires
-                </span>
-                <span className="text-gray-900 font-bold text-sm">
-                  {match.umpires || 'To be announced'}
-                </span>
-              </div>
-
-              <div className="bg-gray-50 border border-gray-200 p-3.5 rounded-md">
-                <span className="text-gray-500 block mb-1 font-bold uppercase text-[10px]">
-                  Match Referee
-                </span>
-                <span className="text-gray-900 font-bold text-sm">
-                  {match.referee || 'ICC Match Referee'}
-                </span>
-              </div>
-
-              {man_of_the_match && !Array.isArray(man_of_the_match) && typeof man_of_the_match === 'object' && (man_of_the_match as any).name && (
-                <div className="sm:col-span-2 bg-gradient-to-r from-amber-50 to-amber-100/40 border border-amber-200/90 p-4 rounded-md flex items-center justify-between">
-                  <div>
-                    <span className="text-amber-800 block mb-0.5 font-extrabold uppercase text-[10px] tracking-wider">
-                      Player of the Match
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => handleOpenPlayerStats(man_of_the_match.player_id || 0, man_of_the_match.name)}
-                      className="text-gray-900 font-extrabold text-base hover:text-red-600 hover:underline cursor-pointer"
-                    >
-                      {man_of_the_match.name}
-                    </button>
-                    {man_of_the_match.note && (
-                      <span className="text-xs text-gray-600 ml-2 font-medium">({man_of_the_match.note})</span>
-                    )}
-                  </div>
-                  <Trophy className="w-8 h-8 text-amber-500" />
-                </div>
-              )}
-            </div>
-          </div>
+        {activeTab === 'info' && matchId && (
+          <MatchInfoTabPanel
+            matchId={matchId}
+            match={match}
+            isUpcoming={isUpcoming}
+            upcomingTiming={upcomingTiming}
+            teamASquads={teamASquads}
+            teamBSquads={teamBSquads}
+            teamAPlaying11={teamAPlaying11}
+            teamBPlaying11={teamBPlaying11}
+            manOfTheMatch={man_of_the_match}
+            onOpenPlayerStats={handleOpenPlayerStats}
+          />
         )}
       </div>
 

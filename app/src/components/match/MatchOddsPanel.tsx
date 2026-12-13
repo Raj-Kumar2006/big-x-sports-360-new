@@ -16,6 +16,138 @@ function calcImpliedProb(decimalStr?: string): number {
   return 100 / n;
 }
 
+interface MatchOddsCompactCardProps {
+  odds?: MatchOddsResponse | null;
+  teamALabel: string;
+  teamBLabel: string;
+  isUpcoming?: boolean;
+}
+
+/**
+ * Compact odds and implied win-probability card shared between live inline view and pre-match Info tab.
+ */
+export function MatchOddsCompactCard({
+  odds,
+  teamALabel,
+  teamBLabel,
+  isUpcoming = false,
+}: MatchOddsCompactCardProps) {
+  const liveOddsObj =
+    odds?.live_odds && !Array.isArray(odds.live_odds) ? odds.live_odds : null;
+  const mOdds = liveOddsObj?.matchodds;
+  const backA = Number(mOdds?.teama?.back || 0);
+  const backB = Number(mOdds?.teamb?.back || 0);
+  const backDraw = Number(mOdds?.draw?.back || 0);
+
+  if (!mOdds || (!backA && !backB)) return null;
+
+  const rawA = calcImpliedProb(mOdds.teama?.back);
+  const rawB = calcImpliedProb(mOdds.teamb?.back);
+  const rawD = calcImpliedProb(mOdds.draw?.back);
+  const sum = rawA + rawB + rawD;
+  const pctA = sum > 0 ? Math.round((rawA / sum) * 100) : 0;
+  const pctD = sum > 0 ? Math.round((rawD / sum) * 100) : 0;
+  const pctB = sum > 0 ? Math.max(0, 100 - pctA - pctD) : 0;
+
+  const oddsItems = [
+    {
+      key: 'teama',
+      label: teamALabel,
+      back: mOdds.teama?.back,
+      lay: mOdds.teama?.lay,
+    },
+    ...(mOdds.draw && backDraw > 0
+      ? [
+          {
+            key: 'draw',
+            label: 'Draw',
+            back: mOdds.draw?.back,
+            lay: mOdds.draw?.lay,
+          },
+        ]
+      : []),
+    {
+      key: 'teamb',
+      label: teamBLabel,
+      back: mOdds.teamb?.back,
+      lay: mOdds.teamb?.lay,
+    },
+  ];
+
+  return (
+    <div className="bg-white border border-gray-200 rounded-md p-3.5 sm:p-4 shadow-xs space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex items-center gap-2 flex-wrap">
+          <TrendingUp className="w-4 h-4 text-red-600 shrink-0" />
+          <span className="text-xs sm:text-sm font-extrabold text-gray-900 tracking-tight">
+            {isUpcoming ? 'Pre-Match Odds & Win Probability' : 'Win Probability & Match Odds'}
+          </span>
+          <span className="hidden sm:inline-flex items-center gap-1.5 text-[10px] font-semibold text-gray-400">
+            <span className="w-1.5 h-1.5 rounded-full bg-sky-500" />
+            Back
+            <span className="w-1.5 h-1.5 rounded-full bg-rose-500 ml-0.5" />
+            Lay
+          </span>
+        </div>
+
+        <div className="flex items-center gap-1.5 flex-wrap">
+          {oddsItems.map((item) => (
+            <div
+              key={item.key}
+              className="inline-flex items-center gap-1.5 bg-gray-50 border border-gray-200 rounded-md px-2 py-1 text-[11px] font-numeric"
+            >
+              <span className="font-bold text-gray-900 pr-0.5">{item.label}</span>
+              <span
+                title="Back odds"
+                className="px-1.5 py-0.5 rounded-[4px] bg-sky-50 text-sky-700 border border-sky-200/80 font-bold min-w-[30px] text-center"
+              >
+                {item.back || '—'}
+              </span>
+              <span
+                title="Lay odds"
+                className="px-1.5 py-0.5 rounded-[4px] bg-rose-50 text-rose-700 border border-rose-200/80 font-bold min-w-[30px] text-center"
+              >
+                {item.lay || '—'}
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {sum > 0 && (
+        <div className="space-y-1.5 pt-0.5">
+          <div className="flex items-center justify-between text-[11px] font-numeric">
+            <span className="inline-flex items-center gap-1.5 text-gray-700">
+              <span className="w-2 h-2 rounded-xs bg-blue-600 shrink-0" />
+              <span className="font-semibold">{teamALabel}</span>
+              <strong className="font-extrabold text-gray-950">{pctA}%</strong>
+            </span>
+            {pctD > 0 && (
+              <span className="inline-flex items-center gap-1.5 text-gray-600">
+                <span className="w-2 h-2 rounded-xs bg-slate-300 shrink-0" />
+                <span className="font-semibold">Draw</span>
+                <strong className="font-extrabold text-gray-900">{pctD}%</strong>
+              </span>
+            )}
+            <span className="inline-flex items-center gap-1.5 text-gray-700">
+              <span className="w-2 h-2 rounded-xs bg-red-600 shrink-0" />
+              <span className="font-semibold">{teamBLabel}</span>
+              <strong className="font-extrabold text-gray-950">{pctB}%</strong>
+            </span>
+          </div>
+          <div className="h-2 w-full rounded-[4px] overflow-hidden flex gap-0.5 bg-gray-100">
+            <div style={{ width: `${pctA}%` }} className="bg-blue-600 transition-all duration-300" />
+            {pctD > 0 && (
+              <div style={{ width: `${pctD}%` }} className="bg-slate-300 transition-all duration-300" />
+            )}
+            <div style={{ width: `${pctB}%` }} className="bg-red-600 transition-all duration-300" />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function MatchOddsPanel({
   matchId,
   teamAName,

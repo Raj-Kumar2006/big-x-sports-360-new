@@ -379,7 +379,7 @@ export default function SportsCategoryPage() {
               <Newspaper className="w-4 h-4 text-red-600" />
               <span>Latest <span className="text-red-600">Articles</span></span>
             </h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-4">
               {blogs.map((blog) => (
                 <a
                   key={blog.id}
@@ -406,13 +406,13 @@ export default function SportsCategoryPage() {
                         </div>
                       )}
                       {blog.category && (
-                        <span className="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full bg-black/75 text-white text-[10px] font-bold uppercase tracking-wider">
+                        <span className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded bg-black/75 text-white text-[10px] font-bold uppercase tracking-wider">
                           {blog.category}
                         </span>
                       )}
                     </div>
-                    <div className="p-4">
-                      <h3 className="font-bold text-gray-900 text-sm sm:text-base line-clamp-2 group-hover:text-red-600 transition-colors leading-snug">
+                    <div className="p-3.5">
+                      <h3 className="font-bold text-gray-900 text-xs sm:text-sm line-clamp-2 group-hover:text-red-600 transition-colors leading-snug">
                         {blog.title}
                       </h3>
                       {blog.description && (
@@ -439,7 +439,7 @@ export default function SportsCategoryPage() {
               <VideoIcon className="w-4 h-4 text-red-600" />
               <span>Video <span className="text-red-600">Highlights</span></span>
             </h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3.5">
               {videos.map((video) => {
                 const videoId = video.youtube_video_id;
                 const isPlaying = playingVideoId === video.id;
@@ -476,7 +476,7 @@ export default function SportsCategoryPage() {
                             className="w-full h-full object-cover"
                           />
                           <div className="absolute inset-0 flex items-center justify-center bg-black/25 group-hover:bg-black/15 transition">
-                            <YouTubePlayLogo className="w-12 h-8.5 drop-shadow-lg" />
+                            <YouTubePlayLogo className="w-10 h-7 drop-shadow-md" />
                           </div>
                         </button>
                       ) : (
@@ -485,14 +485,14 @@ export default function SportsCategoryPage() {
                         </div>
                       )}
                     </div>
-                    <div className="p-4 flex-1 flex flex-col justify-between">
+                    <div className="p-3 flex-1 flex flex-col justify-between">
                       <div>
                         {video.category && (
-                          <span className="inline-block mb-1.5 text-[10px] font-bold uppercase tracking-wider bg-red-50 text-red-600 border border-red-200/70 px-2 py-0.5 rounded-full">
+                          <span className="inline-block mb-1 text-[9.5px] font-bold uppercase tracking-wider bg-red-600/10 text-red-600 border border-red-500/20 px-1.5 py-0.5 rounded">
                             {video.category}
                           </span>
                         )}
-                        <h3 className="font-bold text-gray-900 text-sm sm:text-base line-clamp-2 group-hover:text-red-600 transition-colors">
+                        <h3 className="font-bold text-gray-900 text-xs sm:text-[13px] line-clamp-2 group-hover:text-red-600 transition-colors leading-snug">
                           {video.title}
                         </h3>
                       </div>

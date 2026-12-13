@@ -992,3 +992,119 @@ export async function getPlayerCareerStats(playerId: number | string, _playerNam
 export async function getICCRankings(): Promise<ICCRankingsResponse> {
   return fetchFromEntitySport<ICCRankingsResponse>('/iccranks', {}, 86_400_000);
 }
+
+// ============================================================
+// VENUE WEATHER FORECAST (Cached 15m, Proxied + Direct Fallback)
+// ============================================================
+
+export interface VenueWeatherData {
+  locationLabel: string;
+  tempC: number;
+  condition: string;
+  iconType: 'sun' | 'cloud-sun' | 'cloud' | 'fog' | 'rain' | 'storm';
+  cloudsPct?: number;
+  windKmph?: number;
+  updatedAtLabel: string;
+}
+
+function mapWmoWeatherClient(code: number): {
+  condition: string;
+  iconType: VenueWeatherData['iconType'];
+} {
+  if (code === 0) return { condition: 'Clear', iconType: 'sun' };
+  if (code === 1 || code === 2) return { condition: 'Partly Cloudy', iconType: 'cloud-sun' };
+  if (code === 3) return { condition: 'Overcast', iconType: 'cloud' };
+  if (code === 45 || code === 48) return { condition: 'Mist', iconType: 'fog' };
+  if ([51, 53, 55, 56, 57].includes(code)) return { condition: 'Drizzle', iconType: 'rain' };
+  if ([61, 63, 65, 66, 67, 80, 81, 82].includes(code)) return { condition: 'Rain', iconType: 'rain' };
+  if ([71, 73, 75, 77, 85, 86].includes(code)) return { condition: 'Snow', iconType: 'cloud' };
+  if ([95, 96, 99].includes(code)) return { condition: 'Thunderstorm', iconType: 'storm' };
+  return { condition: 'Clear', iconType: 'cloud-sun' };
+}
+
+export async function getVenueWeather(
+  city?: string,
+  country?: string
+): Promise<VenueWeatherData | null> {
+  const cleanCity = (city || '').trim();
+  const cleanCountry = (country || '').trim();
+  if (!cleanCity) return null;
+
+  const cacheKey = buildPersistKey('/weather', {
+    city: cleanCity.toLowerCase(),
+    country: cleanCountry.toLowerCase(),
+  });
+  const mem = cache.get(cacheKey);
+  if (mem && Date.now() < mem.expiry) {
+    return mem.data as VenueWeatherData | null;
+  }
+  const persisted = readPersistentCache<VenueWeatherData | null>(cacheKey);
+  if (persisted && Date.now() < persisted.expiry) {
+    cache.set(cacheKey, persisted);
+    return persisted.data;
+  }
+
+  try {
+    const proxied = await fetchFromEntitySport<VenueWeatherData | null>(
+      '/weather',
+      { city: cleanCity, ...(cleanCountry ? { country: cleanCountry } : {}) },
+      900_000
+    );
+    if (proxied && typeof proxied.tempC === 'number') {
+      writePersistentCache(cacheKey, proxied, 900_000, Date.now(), false);
+      return proxied;
+    }
+  } catch {
+    // Fallback to Open-Meteo direct lookup if proxy route is not yet deployed
+  }
+
+  try {
+    const geoRes = await fetch(
+      `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(cleanCity)}&count=5&language=en&format=json`
+    );
+    if (!geoRes.ok) return null;
+    const geoJson = await geoRes.json();
+    const results = Array.isArray(geoJson?.results) ? geoJson.results : [];
+    if (results.length === 0) return null;
+
+    const countryLower = cleanCountry.toLowerCase();
+    const place =
+      (countryLower
+        ? results.find((r: any) => String(r?.country || '').toLowerCase().includes(countryLower))
+        : null) || results[0];
+
+    const wxRes = await fetch(
+      `https://api.open-meteo.com/v1/forecast?latitude=${place.latitude}&longitude=${place.longitude}&current=temperature_2m,cloud_cover,wind_speed_10m,weather_code&timezone=auto`
+    );
+    if (!wxRes.ok) return null;
+    const wxJson = await wxRes.json();
+    const cur = wxJson?.current;
+    if (!cur || typeof cur.temperature_2m !== 'number') return null;
+
+    const mapped = mapWmoWeatherClient(Number(cur.weather_code ?? 0));
+    const locCountry = String(place.country || cleanCountry || '').trim();
+    const locationLabel = locCountry ? `${place.name}, ${locCountry}` : String(place.name || cleanCity);
+    const updatedAtLabel = new Date().toLocaleString('en-GB', {
+      timeZone: 'Asia/Kolkata',
+      day: 'numeric',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    });
+
+    const data: VenueWeatherData = {
+      locationLabel,
+      tempC: cur.temperature_2m,
+      condition: mapped.condition,
+      iconType: mapped.iconType,
+      cloudsPct: cur.cloud_cover,
+      windKmph: cur.wind_speed_10m,
+      updatedAtLabel,
+    };
+    writePersistentCache(cacheKey, data, 900_000, Date.now(), false);
+    return data;
+  } catch {
+    return null;
+  }
+}

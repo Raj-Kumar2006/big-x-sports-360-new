@@ -45,6 +45,16 @@ function formatSeriesDateSpan(start?: string, end?: string): string {
 export default function CompetitionsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const selectedCid = searchParams.get('cid');
+  const teamsParam = searchParams.get('teams') || '';
+  const tabParam = searchParams.get('tab');
+
+  const filterTeamPair = useMemo(() => {
+    const parts = teamsParam
+      .split(',')
+      .map((s) => Number(s.trim()))
+      .filter((n) => Number.isFinite(n) && n > 0);
+    return parts.length === 2 ? ([parts[0], parts[1]] as const) : null;
+  }, [teamsParam]);
 
   // List state
   const [statusFilter, setStatusFilter] = useState<CompStatus>('live');
@@ -99,7 +109,11 @@ export default function CompetitionsPage() {
     }
     let active = true;
     setDetailLoading(true);
-    setDetailTab('matches');
+    setDetailTab(
+      tabParam === 'stats' || tabParam === 'squads' || tabParam === 'matches'
+        ? tabParam
+        : 'matches'
+    );
 
     Promise.allSettled([
       getCompetitionInfo(selectedCid),
@@ -148,6 +162,16 @@ export default function CompetitionsPage() {
       active = false;
     };
   }, [selectedCid, detailTab, selectedStatType]);
+
+  const displayedMatches = useMemo(() => {
+    if (!filterTeamPair) return matches;
+    const [idA, idB] = filterTeamPair;
+    return matches.filter((m) => {
+      const ma = Number(m?.teama?.team_id);
+      const mb = Number(m?.teamb?.team_id);
+      return (ma === idA && mb === idB) || (ma === idB && mb === idA);
+    });
+  }, [matches, filterTeamPair]);
 
   return (
     <div className="min-h-screen bg-[#f8fafc] py-5 sm:py-6">
@@ -214,7 +238,7 @@ export default function CompetitionsPage() {
             selectedCid ? (
               <div className="flex flex-wrap items-center gap-2">
                 {[
-                  { id: 'matches', label: `Matches (${matches.length})`, icon: Calendar },
+                  { id: 'matches', label: `Matches (${displayedMatches.length})`, icon: Calendar },
                   { id: 'squads', label: `Squads (${squads.length})`, icon: Users },
                   { id: 'stats', label: 'Series Leaderboards', icon: BarChart3 },
                 ].map((tab) => {
@@ -225,7 +249,7 @@ export default function CompetitionsPage() {
                       key={tab.id}
                       type="button"
                       onClick={() => setDetailTab(tab.id as DetailTab)}
-                      className={`px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition ${
+                      className={`px-3.5 py-1.5 rounded-md text-xs font-bold flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition ${
                         active
                           ? 'bg-red-600 text-white shadow-xs'
                           : 'bg-white/5 text-slate-300 hover:text-white hover:bg-white/10'
@@ -253,16 +277,37 @@ export default function CompetitionsPage() {
             <div className="space-y-4">
               {/* Matches Tab */}
               {detailTab === 'matches' && (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                  {matches.length === 0 ? (
-                    <div className="col-span-full bg-white border border-gray-200 rounded-md p-10 text-center text-sm text-gray-500">
-                      No matches found for this competition.
+                <div className="space-y-3">
+                  {filterTeamPair && (
+                    <div className="bg-white border border-gray-200 rounded-md px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="font-semibold text-gray-700">
+                        Showing schedule only between these 2 teams ({displayedMatches.length})
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSearchParams({ cid: String(selectedCid), tab: 'matches' })
+                        }
+                        className="px-3 py-1 rounded-md bg-gray-900 hover:bg-gray-800 text-white font-bold text-[11px] transition cursor-pointer"
+                      >
+                        Show All Series Matches
+                      </button>
                     </div>
-                  ) : (
-                    matches.map((m) => (
-                      <MatchScoreCard key={m.match_id} match={m} className="w-full" />
-                    ))
                   )}
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {displayedMatches.length === 0 ? (
+                      <div className="col-span-full bg-white border border-gray-200 rounded-md p-10 text-center text-sm text-gray-500">
+                        {filterTeamPair
+                          ? 'No head-to-head matches found between these 2 teams in this series.'
+                          : 'No matches found for this competition.'}
+                      </div>
+                    ) : (
+                      displayedMatches.map((m) => (
+                        <MatchScoreCard key={m.match_id} match={m} className="w-full" />
+                      ))
+                    )}
+                  </div>
                 </div>
               )}
 

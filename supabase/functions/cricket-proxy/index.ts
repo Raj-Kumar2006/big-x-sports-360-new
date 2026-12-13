@@ -299,13 +299,15 @@ function validateEndpoint(rawEndpoint: string, rawParams: Record<string, unknown
     cacheGroup = 'player_stats';
   } else if (endpoint === '/iccranks') {
     cacheGroup = 'rankings';
+  } else if (endpoint === '/weather') {
+    cacheGroup = 'upcoming_matches';
   }
 
   if (!cacheGroup) {
     return { ok: false, message: 'Endpoint is not on the approved allowlist.' };
   }
 
-  const ALLOWED_PARAMS = new Set(['status', 'paged', 'per_page', 'order', 'match_id', 'format', 'search']);
+  const ALLOWED_PARAMS = new Set(['status', 'paged', 'per_page', 'order', 'match_id', 'format', 'search', 'city', 'country']);
   const sanitizedParams: Record<string, string> = {};
   for (const [k, v] of Object.entries(rawParams || {})) {
     if (!ALLOWED_PARAMS.has(k) || v === undefined || v === null) continue;
@@ -557,6 +559,96 @@ async function fetchSingleUpstreamUrl(
   throw new UpstreamError(502, 'Upstream cricket feed unavailable');
 }
 
+function mapWmoWeather(code: number): { condition: string; iconType: 'sun' | 'cloud-sun' | 'cloud' | 'fog' | 'rain' | 'storm' } {
+  if (code === 0) return { condition: 'Clear', iconType: 'sun' };
+  if (code === 1 || code === 2) return { condition: 'Partly Cloudy', iconType: 'cloud-sun' };
+  if (code === 3) return { condition: 'Overcast', iconType: 'cloud' };
+  if (code === 45 || code === 48) return { condition: 'Mist', iconType: 'fog' };
+  if ([51, 53, 55, 56, 57].includes(code)) return { condition: 'Drizzle', iconType: 'rain' };
+  if ([61, 63, 65, 66, 67, 80, 81, 82].includes(code)) return { condition: 'Rain', iconType: 'rain' };
+  if ([71, 73, 75, 77, 85, 86].includes(code)) return { condition: 'Snow', iconType: 'cloud' };
+  if ([95, 96, 99].includes(code)) return { condition: 'Thunderstorm', iconType: 'storm' };
+  return { condition: 'Clear', iconType: 'cloud-sun' };
+}
+
+async function fetchWeatherUpstream(
+  params: Record<string, string>
+): Promise<{ notModified: false; payload: unknown; etag: null }> {
+  const city = (params.city || '').trim();
+  const country = (params.country || '').trim();
+  if (!city) {
+    throw new UpstreamError(400, 'Missing city parameter for weather lookup');
+  }
+
+  const geoUrl = new URL('https://geocoding-api.open-meteo.com/v1/search');
+  geoUrl.searchParams.set('name', city);
+  geoUrl.searchParams.set('count', '5');
+  geoUrl.searchParams.set('language', 'en');
+  geoUrl.searchParams.set('format', 'json');
+
+  const geoRes = await fetch(geoUrl.toString(), { signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS) });
+  if (!geoRes.ok) {
+    throw new UpstreamError(geoRes.status, 'Weather geocoding failed');
+  }
+  const geoJson = await geoRes.json();
+  const results = Array.isArray(geoJson?.results) ? geoJson.results : [];
+  if (results.length === 0) {
+    return { notModified: false, payload: null, etag: null };
+  }
+
+  const countryLower = country.toLowerCase();
+  const place =
+    (countryLower
+      ? results.find((r: Record<string, unknown>) =>
+          String(r.country || '').toLowerCase().includes(countryLower)
+        )
+      : null) || results[0];
+
+  const wxUrl = new URL('https://api.open-meteo.com/v1/forecast');
+  wxUrl.searchParams.set('latitude', String(place.latitude));
+  wxUrl.searchParams.set('longitude', String(place.longitude));
+  wxUrl.searchParams.set('current', 'temperature_2m,cloud_cover,wind_speed_10m,weather_code');
+  wxUrl.searchParams.set('timezone', 'auto');
+
+  const wxRes = await fetch(wxUrl.toString(), { signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS) });
+  if (!wxRes.ok) {
+    throw new UpstreamError(wxRes.status, 'Weather forecast failed');
+  }
+  const wxJson = await wxRes.json();
+  const cur = wxJson?.current;
+  if (!cur) {
+    return { notModified: false, payload: null, etag: null };
+  }
+
+  const mapped = mapWmoWeather(Number(cur.weather_code ?? 0));
+  const locCountry = String(place.country || country || '').trim();
+  const locationLabel = locCountry ? `${place.name}, ${locCountry}` : String(place.name || city);
+
+  const now = new Date();
+  const updatedLabel = now.toLocaleString('en-GB', {
+    timeZone: 'Asia/Kolkata',
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+
+  return {
+    notModified: false,
+    etag: null,
+    payload: {
+      locationLabel,
+      tempC: cur.temperature_2m,
+      condition: mapped.condition,
+      iconType: mapped.iconType,
+      cloudsPct: cur.cloud_cover,
+      windKmph: cur.wind_speed_10m,
+      updatedAtLabel: updatedLabel,
+    },
+  };
+}
+
 async function fetchUpstream(
   endpoint: string,
   params: Record<string, string>,
@@ -564,6 +656,10 @@ async function fetchUpstream(
   ifNoneMatch?: string | null,
   isLiveFast = false
 ): Promise<{ notModified: true } | { notModified: false; payload: unknown; etag: string | null }> {
+  if (endpoint === '/weather') {
+    return await fetchWeatherUpstream(params);
+  }
+
   // EntitySport serves /matches/{id}/live primarily under /v2 (Exchange uses /info)
   if (/^\/matches\/\d+\/live$/.test(endpoint)) {
     try {
@@ -783,7 +879,9 @@ Deno.serve(async (req: Request): Promise<Response> => {
           fingerprint: nextFp,
         };
         l1Cache.set(cacheKey, entry);
-        cachedDailyUpstreamHits += 1;
+        if (endpoint !== '/weather') {
+          cachedDailyUpstreamHits += 1;
+        }
 
         if (adminClient) {
           const bgTasks: Promise<unknown>[] = [
@@ -803,7 +901,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
                 { onConflict: 'cache_key' }
               )
               .then(() => {}),
-            recordMetric(adminClient, 'upstream_hits'),
+            ...(endpoint !== '/weather' ? [recordMetric(adminClient, 'upstream_hits')] : []),
           ];
           // Broadcast changed live scores over Supabase Realtime asynchronously (0ms delay to caller)
           if (liveGroup && nextFp && nextFp !== prevFp) {
