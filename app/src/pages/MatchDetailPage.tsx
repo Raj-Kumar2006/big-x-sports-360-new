@@ -1183,8 +1183,8 @@ export default function MatchDetailPage() {
               {/* Batters at Crease */}
               <div className="p-3 sm:p-4">
                 <div className="grid grid-cols-12 gap-1 text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-2 px-1">
-                  <div className="col-span-6 sm:col-span-5 text-left">Batters at Crease</div>
-                  <div className="col-span-6 sm:col-span-7 grid grid-cols-5 text-right font-numeric">
+                  <div className="col-span-5 text-left">Batters at Crease</div>
+                  <div className="col-span-7 grid grid-cols-[1fr_1fr_0.85fr_0.85fr_1.65fr] gap-x-1.5 sm:gap-x-2 text-right font-numeric">
                     <span>R</span>
                     <span>B</span>
                     <span>4s</span>
@@ -1203,14 +1203,14 @@ export default function MatchDetailPage() {
                           className={`grid grid-cols-12 gap-1 px-2.5 py-2 rounded-md items-center transition ${isStriker ? 'bg-red-50/40 border border-red-100/80' : 'bg-gray-50/60 border border-transparent'
                             }`}
                         >
-                          <div className="col-span-6 sm:col-span-5 min-w-0 pr-1">
+                          <div className="col-span-5 min-w-0 pr-1">
                             <button
                               type="button"
                               onClick={() => handleOpenPlayerStats(bat.batsman_id, bat.name)}
                               className="text-left font-extrabold text-blue-600 hover:text-red-600 text-xs sm:text-sm tracking-tight truncate flex items-center gap-1.5 transition cursor-pointer"
                             >
-                              <span>{bat.name}</span>
-                              {isStriker && <span className="text-red-600 font-black text-sm">*</span>}
+                              <span className="truncate">{bat.name}</span>
+                              {isStriker && <span className="text-red-600 font-black text-sm shrink-0">*</span>}
                             </button>
                             {isStriker && (
                               <span className="text-[10px] text-red-600 font-semibold uppercase tracking-wider">
@@ -1218,12 +1218,12 @@ export default function MatchDetailPage() {
                               </span>
                             )}
                           </div>
-                          <div className="col-span-6 sm:col-span-7 grid grid-cols-5 text-right font-numeric text-xs sm:text-sm items-center">
+                          <div className="col-span-7 grid grid-cols-[1fr_1fr_0.85fr_0.85fr_1.65fr] gap-x-1.5 sm:gap-x-2 text-right font-numeric text-xs sm:text-sm items-center">
                             <span className="font-black text-gray-950">{bat.runs}</span>
                             <span className="text-gray-600">{bat.balls_faced}</span>
                             <span className="text-gray-600">{bat.fours ?? 0}</span>
                             <span className="text-gray-600">{bat.sixes ?? 0}</span>
-                            <span className="text-gray-500 text-[11px] sm:text-xs">{bat.strike_rate}</span>
+                            <span className="text-gray-500 text-[11px] sm:text-xs whitespace-nowrap">{bat.strike_rate}</span>
                           </div>
                         </div>
                       );
@@ -1237,8 +1237,8 @@ export default function MatchDetailPage() {
               {/* Current Bowler (Only the active bowler on strike end) */}
               <div className="p-3 sm:p-4 bg-gray-50/30">
                 <div className="grid grid-cols-12 gap-1 text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-2 px-1">
-                  <div className="col-span-6 sm:col-span-5 text-left">Current Bowler</div>
-                  <div className="col-span-6 sm:col-span-7 grid grid-cols-5 text-right font-numeric">
+                  <div className="col-span-5 text-left">Current Bowler</div>
+                  <div className="col-span-7 grid grid-cols-[1.15fr_0.8fr_1fr_0.8fr_1.45fr] gap-x-1.5 sm:gap-x-2 text-right font-numeric">
                     <span>O</span>
                     <span>M</span>
                     <span>R</span>
@@ -1256,21 +1256,21 @@ export default function MatchDetailPage() {
                         : undefined) || live.bowlers[0];
                     return (
                       <div className="grid grid-cols-12 gap-1 px-2.5 py-2 rounded-md items-center bg-white border border-gray-200/70 shadow-2xs">
-                        <div className="col-span-6 sm:col-span-5 min-w-0 pr-1">
+                        <div className="col-span-5 min-w-0 pr-1">
                           <button
                             type="button"
                             onClick={() => handleOpenPlayerStats(activeBowler.bowler_id, activeBowler.name)}
-                            className="text-left font-extrabold text-blue-600 hover:text-red-600 text-xs sm:text-sm tracking-tight truncate block transition cursor-pointer"
+                            className="text-left font-extrabold text-blue-600 hover:text-red-600 text-xs sm:text-sm tracking-tight truncate block w-full transition cursor-pointer"
                           >
                             {activeBowler.name}
                           </button>
                         </div>
-                        <div className="col-span-6 sm:col-span-7 grid grid-cols-5 text-right font-numeric text-xs sm:text-sm items-center">
+                        <div className="col-span-7 grid grid-cols-[1.15fr_0.8fr_1fr_0.8fr_1.45fr] gap-x-1.5 sm:gap-x-2 text-right font-numeric text-xs sm:text-sm items-center">
                           <span className="text-gray-800 font-semibold">{activeBowler.overs}</span>
                           <span className="text-gray-600">{activeBowler.maidens}</span>
                           <span className="text-gray-600">{activeBowler.runs_conceded}</span>
                           <span className="font-black text-red-600">{activeBowler.wickets}</span>
-                          <span className="text-gray-500 text-[11px] sm:text-xs">{activeBowler.econ}</span>
+                          <span className="text-gray-500 text-[11px] sm:text-xs whitespace-nowrap">{activeBowler.econ}</span>
                         </div>
                       </div>
                     );
@@ -1586,8 +1586,8 @@ export default function MatchDetailPage() {
                     <div className="bg-white border border-gray-200 rounded-md overflow-hidden shadow-xs">
                       {/* Table Header */}
                       <div className="grid grid-cols-12 gap-1 px-3.5 py-2.5 bg-gray-50/90 border-b border-gray-200 text-[11px] font-bold text-gray-500 uppercase tracking-wider">
-                        <div className="col-span-6 sm:col-span-5 text-left">Batters</div>
-                        <div className="col-span-6 sm:col-span-7 grid grid-cols-5 text-right font-numeric">
+                        <div className="col-span-5 text-left">Batters</div>
+                        <div className="col-span-7 grid grid-cols-[1fr_1fr_0.85fr_0.85fr_1.65fr] gap-x-1.5 sm:gap-x-2 text-right font-numeric">
                           <span>R</span>
                           <span>B</span>
                           <span>4s</span>
@@ -1607,7 +1607,7 @@ export default function MatchDetailPage() {
                                 }`}
                             >
                               {/* Batter Name & Dismissal underneath */}
-                              <div className="col-span-6 sm:col-span-5 min-w-0 pr-1">
+                              <div className="col-span-5 min-w-0 pr-1">
                                 <button
                                   type="button"
                                   onClick={() => handleOpenPlayerStats(bat.batsman_id, bat.name)}
@@ -1616,7 +1616,7 @@ export default function MatchDetailPage() {
                                   <span>{bat.name}</span>
                                   {bat.role_str && (
                                     <span className="text-[10px] text-amber-600 font-semibold ml-1">
-                                      ({bat.role_str})
+                                      ({bat.role_str.replace(/^\(|\)$/g, '')})
                                     </span>
                                   )}
                                 </button>
@@ -1626,12 +1626,12 @@ export default function MatchDetailPage() {
                               </div>
 
                               {/* Stats: R, B, 4s, 6s, SR */}
-                              <div className="col-span-6 sm:col-span-7 grid grid-cols-5 text-right font-numeric text-xs sm:text-sm items-center">
+                              <div className="col-span-7 grid grid-cols-[1fr_1fr_0.85fr_0.85fr_1.65fr] gap-x-1.5 sm:gap-x-2 text-right font-numeric text-xs sm:text-sm items-center">
                                 <span className="font-black text-gray-950">{bat.runs}</span>
                                 <span className="text-gray-600">{bat.balls_faced}</span>
                                 <span className="text-gray-600">{bat.fours}</span>
                                 <span className="text-gray-600">{bat.sixes}</span>
-                                <span className="text-gray-500 text-[11px] sm:text-xs">{bat.strike_rate}</span>
+                                <span className="text-gray-500 text-[11px] sm:text-xs whitespace-nowrap">{bat.strike_rate}</span>
                               </div>
                             </div>
                           );
@@ -1681,8 +1681,8 @@ export default function MatchDetailPage() {
                     <div className="bg-white border border-gray-200 rounded-md overflow-hidden shadow-xs">
                       {/* Table Header */}
                       <div className="grid grid-cols-12 gap-1 px-3.5 py-2.5 bg-gray-50/90 border-b border-gray-200 text-[11px] font-bold text-gray-500 uppercase tracking-wider">
-                        <div className="col-span-6 sm:col-span-5 text-left">Bowlers</div>
-                        <div className="col-span-6 sm:col-span-7 grid grid-cols-5 text-right font-numeric">
+                        <div className="col-span-5 text-left">Bowlers</div>
+                        <div className="col-span-7 grid grid-cols-[1.15fr_0.8fr_1fr_0.8fr_1.45fr] gap-x-1.5 sm:gap-x-2 text-right font-numeric">
                           <span>O</span>
                           <span>M</span>
                           <span>R</span>
@@ -1698,7 +1698,7 @@ export default function MatchDetailPage() {
                             key={idx}
                             className="grid grid-cols-12 gap-1 px-3.5 py-2.5 items-center transition hover:bg-gray-50/80"
                           >
-                            <div className="col-span-6 sm:col-span-5 min-w-0 pr-1">
+                            <div className="col-span-5 min-w-0 pr-1">
                               <button
                                 type="button"
                                 onClick={() => handleOpenPlayerStats(bowl.bowler_id, bowl.name)}
@@ -1707,12 +1707,12 @@ export default function MatchDetailPage() {
                                 {bowl.name}
                               </button>
                             </div>
-                            <div className="col-span-6 sm:col-span-7 grid grid-cols-5 text-right font-numeric text-xs sm:text-sm items-center">
+                            <div className="col-span-7 grid grid-cols-[1.15fr_0.8fr_1fr_0.8fr_1.45fr] gap-x-1.5 sm:gap-x-2 text-right font-numeric text-xs sm:text-sm items-center">
                               <span className="text-gray-800">{bowl.overs}</span>
                               <span className="text-gray-600">{bowl.maidens}</span>
                               <span className="text-gray-600">{bowl.runs_conceded}</span>
                               <span className="font-black text-red-600">{bowl.wickets}</span>
-                              <span className="text-gray-500 text-[11px] sm:text-xs">{bowl.econ}</span>
+                              <span className="text-gray-500 text-[11px] sm:text-xs whitespace-nowrap">{bowl.econ}</span>
                             </div>
                           </div>
                         ))}
