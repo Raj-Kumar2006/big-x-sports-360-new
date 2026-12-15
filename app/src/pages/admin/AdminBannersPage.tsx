@@ -85,6 +85,18 @@ export default function AdminBannersPage() {
   }, []);
 
   useEffect(() => {
+    return () => {
+      if (imagePreview.startsWith('blob:')) URL.revokeObjectURL(imagePreview);
+    };
+  }, [imagePreview]);
+
+  useEffect(() => {
+    return () => {
+      if (mobileImagePreview.startsWith('blob:')) URL.revokeObjectURL(mobileImagePreview);
+    };
+  }, [mobileImagePreview]);
+
+  useEffect(() => {
     fetchBanners();
   }, [fetchBanners]);
 
@@ -259,10 +271,25 @@ export default function AdminBannersPage() {
       let mobileImagePath = form.mobile_image_path;
 
       if (imageFile) {
-        imagePath = await uploadImage('banners', imageFile, 'banners');
+        imagePath = await uploadImage('banners', imageFile, 'banners', {
+          maxWidth: 1480,
+          maxHeight: 420,
+          quality: 0.82,
+        });
       }
       if (mobileImageFile) {
-        mobileImagePath = await uploadImage('banners', mobileImageFile, 'banners/mobile');
+        mobileImagePath = await uploadImage('banners', mobileImageFile, 'banners/mobile', {
+          maxWidth: 768,
+          maxHeight: 384,
+          quality: 0.80,
+        });
+      } else if (imageFile && !mobileImagePath) {
+        // Automatically generate a lightweight responsive mobile WebP variant alongside the desktop banner
+        mobileImagePath = await uploadImage('banners', imageFile, 'banners/mobile', {
+          maxWidth: 768,
+          maxHeight: 280,
+          quality: 0.78,
+        });
       }
 
       const payload = {

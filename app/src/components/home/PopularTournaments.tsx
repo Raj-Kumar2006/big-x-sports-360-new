@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { getActiveTournaments, getStorageUrl } from '../../services/contentService';
+import { getActiveTournaments, getStorageUrl, peekContentCache } from '../../services/contentService';
 import CarouselControls, { useHorizontalOverflow } from '../common/CarouselControls';
 import { sanitizeHref } from '../../lib/validation';
 import { cn } from '../../lib/utils';
@@ -24,8 +24,10 @@ const resolveTournamentImage = (imagePath?: string): string => {
 };
 
 export default function PopularTournaments() {
-  const [dbTournaments, setDbTournaments] = useState<Tournament[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [dbTournaments, setDbTournaments] = useState<Tournament[]>(
+    () => peekContentCache<Tournament[]>('active_tournaments') || []
+  );
+  const [loading, setLoading] = useState(() => dbTournaments.length === 0);
   const [activeCategory, setActiveCategory] = useState<string>('All');
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -119,7 +121,13 @@ export default function PopularTournaments() {
           </div>
 
           {/* Filter Tabs */}
-          {categories.length > 1 && (
+          {loading ? (
+            <div className="inline-flex items-center gap-1 bg-gray-100/90 p-1 rounded-md border border-gray-200/80 self-start sm:self-auto max-w-full" aria-hidden="true">
+              <span className="px-2.5 sm:px-3 py-1 rounded-[4px] text-[11px] font-bold bg-gray-200/90 text-transparent select-none">All</span>
+              <span className="px-2.5 sm:px-3 py-1 rounded-[4px] text-[11px] font-bold bg-gray-200/70 text-transparent select-none">T20 Leagues</span>
+              <span className="px-2.5 sm:px-3 py-1 rounded-[4px] text-[11px] font-bold bg-gray-200/70 text-transparent select-none">ICC Tournaments</span>
+            </div>
+          ) : categories.length > 1 ? (
             <div className="inline-flex items-center gap-1 bg-gray-100/90 p-1 rounded-md border border-gray-200/80 overflow-x-auto scrollbar-hide self-start sm:self-auto max-w-full">
               {categories.map((cat) => {
                 const isActive = activeCategory.toLowerCase() === cat.toLowerCase();
@@ -140,7 +148,7 @@ export default function PopularTournaments() {
                 );
               })}
             </div>
-          )}
+          ) : null}
         </div>
 
         {/* Compact Horizontal Tournament Posters Carousel */}

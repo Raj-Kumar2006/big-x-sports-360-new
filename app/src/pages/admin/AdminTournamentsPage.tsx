@@ -193,7 +193,11 @@ export default function AdminTournamentsPage() {
       let imagePath = form.image_path;
 
       if (imageFile) {
-        imagePath = await uploadImage('tournaments', imageFile, 'tournaments');
+        imagePath = await uploadImage('tournaments', imageFile, 'tournaments', {
+          maxWidth: 440,
+          maxHeight: 220,
+          quality: 0.82,
+        });
       }
 
       const categoryToSave = form.category === 'Other / Custom'

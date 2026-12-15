@@ -15,10 +15,28 @@
       gtag('js', new Date());
       gtag('config', 'G-638PW4V4F2', { send_page_view: false });
     </script>
-    <script async src="https://www.googletagmanager.com/gtag/js?id=G-638PW4V4F2"></script>
+    <script>
+      (function () {
+        var loaded = false;
+        function loadGtag() {
+          if (loaded) return;
+          loaded = true;
+          var s = document.createElement('script');
+          s.async = true;
+          s.src = 'https://www.googletagmanager.com/gtag/js?id=G-638PW4V4F2';
+          document.head.appendChild(s);
+        }
+        window.addEventListener('load', function () {
+          setTimeout(loadGtag, 9000);
+        }, { once: true });
+        ['pointerdown', 'keydown', 'touchstart'].forEach(function (ev) {
+          window.addEventListener(ev, loadGtag, { once: true, passive: true });
+        });
+      })();
+    </script>
     <link rel="icon" type="image/png" sizes="192x192" href="/favicon.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
-    <link rel="preload" as="image" href="/logo-sm.png" />
+    <link rel="preload" as="image" href="/logo-sm.webp" type="image/webp" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#0f172b" />
     <title>Big X Sports 360 — Live Cricket Scores, Match Cards, Rankings &amp; News</title>
@@ -43,6 +61,7 @@
         "sport": "Cricket"
       }
     </script>
+    <link rel="preconnect" href="https://zxpjntbozfxfuehjvhbj.supabase.co" crossorigin />
     <link rel="preconnect" href="https://flagcdn.com" crossorigin />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -62,7 +81,10 @@
   <body>
     <div id="root">
       <div style="position:fixed;inset:0;background:radial-gradient(circle at 50% 42%,#16223b 0%,#0b1120 65%,#070b14 100%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;font-family:'Manrope',system-ui,-apple-system,sans-serif;z-index:99999;">
-        <img src="/logo-sm.png" alt="BIG X SPORTS 360" width="186" height="60" style="height:54px;width:auto;object-fit:contain;animation:bx-breathe 1.6s ease-in-out infinite;" />
+        <picture>
+          <source srcset="/logo-sm.webp" type="image/webp" />
+          <img src="/logo-sm.png" alt="BIG X SPORTS 360" width="186" height="60" style="height:54px;width:auto;object-fit:contain;animation:bx-breathe 1.6s ease-in-out infinite;" />
+        </picture>
         <div style="width:150px;height:3px;border-radius:9999px;background:rgba(255,255,255,0.12);overflow:hidden;">
           <div style="width:55%;height:100%;border-radius:9999px;background:linear-gradient(90deg,#dc2626,#f87171,#dc2626);animation:bx-bar 1.15s cubic-bezier(0.4,0,0.2,1) infinite;"></div>
         </div>

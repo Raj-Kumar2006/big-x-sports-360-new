@@ -16,6 +16,18 @@ export const DEFAULT_SETTINGS: Record<string, string> = {
   footer_links: '',
 };
 
+export interface UploadImageOptions {
+  maxWidth?: number;
+  maxHeight?: number;
+  quality?: number;
+}
+
+const BANNER_COLUMNS = 'id,title,image_path,target_url,display_order,is_active,created_at,updated_at';
+const TOURNAMENT_COLUMNS = 'id,title,image_path,redirect_url,display_order,is_active,created_at,updated_at';
+const BLOG_COLUMNS = 'id,original_url,title,description,thumbnail_url,category,published,published_at,created_at,updated_at';
+const VIDEO_COLUMNS = 'id,youtube_url,youtube_video_id,title,description,thumbnail_url,category,is_active,created_at,updated_at';
+const SOCIAL_LINK_COLUMNS = 'id,platform,url,display_order,is_active,updated_at';
+
 // ============================================================
 // FAST IN-MEMORY + IN-FLIGHT DEDUP + LOCAL SNAPSHOT CACHE
 // ============================================================
@@ -417,9 +429,27 @@ export async function getActiveBanners(): Promise<Banner[]> {
     async () => {
       const { data, error } = await supabase
         .from('banners')
-        .select('*')
+        .select(BANNER_COLUMNS)
         .eq('is_active', true)
         .order('display_order', { ascending: true });
+
+      if (error) throw error;
+      return Array.isArray(data) ? data.map(normalizeBannerRow) : [];
+    },
+    []
+  );
+}
+
+export async function getPrimaryActiveBanner(): Promise<Banner[]> {
+  return cachedQuery(
+    'primary_active_banner',
+    async () => {
+      const { data, error } = await supabase
+        .from('banners')
+        .select(BANNER_COLUMNS)
+        .eq('is_active', true)
+        .order('display_order', { ascending: true })
+        .limit(1);
 
       if (error) throw error;
       return Array.isArray(data) ? data.map(normalizeBannerRow) : [];
@@ -434,7 +464,7 @@ export async function getAllBanners(): Promise<Banner[]> {
     async () => {
       const { data, error } = await supabase
         .from('banners')
-        .select('*')
+        .select(BANNER_COLUMNS)
         .order('display_order', { ascending: true });
 
       if (error) throw error;
@@ -486,6 +516,12 @@ export async function createBanner(banner: Partial<Banner>): Promise<Banner> {
 }
 
 export async function updateBanner(id: string, updates: Partial<Banner>): Promise<Banner> {
+  const { data: existing } = await supabase
+    .from('banners')
+    .select('id,title,image_path')
+    .eq('id', id)
+    .maybeSingle();
+
   const { mobile_image_path, title, ...rest } = updates;
   const dbUpdates: Record<string, any> = {
     ...rest,
@@ -500,7 +536,7 @@ export async function updateBanner(id: string, updates: Partial<Banner>): Promis
     .from('banners')
     .update(dbUpdates)
     .eq('id', id)
-    .select()
+    .select(BANNER_COLUMNS)
     .single();
 
   if (error) {
@@ -509,6 +545,21 @@ export async function updateBanner(id: string, updates: Partial<Banner>): Promis
   }
 
   const normalized = normalizeBannerRow(data);
+
+  // Clean up replaced Storage assets safely after DB update succeeds
+  if (existing) {
+    const prevNormalized = normalizeBannerRow(existing);
+    if (updates.image_path && prevNormalized.image_path && prevNormalized.image_path !== normalized.image_path) {
+      void deleteImage('banners', prevNormalized.image_path);
+    }
+    if (
+      mobile_image_path !== undefined &&
+      prevNormalized.mobile_image_path &&
+      prevNormalized.mobile_image_path !== normalized.mobile_image_path
+    ) {
+      void deleteImage('banners', prevNormalized.mobile_image_path);
+    }
+  }
 
   logActivity({
     action_type: 'updated',
@@ -528,13 +579,25 @@ export async function updateBanner(id: string, updates: Partial<Banner>): Promis
 }
 
 export async function deleteBanner(id: string): Promise<void> {
-  const { data: existing } = await supabase.from('banners').select('title').eq('id', id).maybeSingle();
-  const resolvedTitle = parseBannerMeta(existing?.title).title || 'Hero Banner';
+  const { data: existing } = await supabase
+    .from('banners')
+    .select('title,image_path')
+    .eq('id', id)
+    .maybeSingle();
+  const parsedExisting = parseBannerMeta(existing?.title);
+  const resolvedTitle = parsedExisting.title || 'Hero Banner';
 
   const { error } = await supabase.from('banners').delete().eq('id', id);
   if (error) {
     console.error('deleteBanner DB error:', error);
     throw error;
+  }
+
+  if (existing?.image_path) {
+    void deleteImage('banners', existing.image_path);
+  }
+  if (parsedExisting.mobile_image_path) {
+    void deleteImage('banners', parsedExisting.mobile_image_path);
   }
 
   logActivity({
@@ -581,7 +644,7 @@ export async function getActiveTournaments(): Promise<Tournament[]> {
     async () => {
       const { data, error } = await supabase
         .from('tournaments')
-        .select('*')
+        .select(TOURNAMENT_COLUMNS)
         .eq('is_active', true)
         .order('display_order', { ascending: true });
 
@@ -606,7 +669,7 @@ export async function getAllTournaments(): Promise<Tournament[]> {
     async () => {
       const { data, error } = await supabase
         .from('tournaments')
-        .select('*')
+        .select(TOURNAMENT_COLUMNS)
         .order('display_order', { ascending: true });
 
       if (error) throw error;
@@ -670,6 +733,12 @@ export async function createTournament(tournament: Partial<Tournament>): Promise
 }
 
 export async function updateTournament(id: string, updates: Partial<Tournament>): Promise<Tournament> {
+  const { data: existing } = await supabase
+    .from('tournaments')
+    .select('image_path')
+    .eq('id', id)
+    .maybeSingle();
+
   const updatePayload: Record<string, any> = {
     updated_at: new Date().toISOString(),
   };
@@ -686,12 +755,16 @@ export async function updateTournament(id: string, updates: Partial<Tournament>)
     .from('tournaments')
     .update(updatePayload)
     .eq('id', id)
-    .select()
+    .select(TOURNAMENT_COLUMNS)
     .single();
 
   if (error) {
     console.error('updateTournament DB error:', error);
     throw error;
+  }
+
+  if (existing?.image_path && updates.image_path && existing.image_path !== updates.image_path) {
+    void deleteImage('tournaments', existing.image_path);
   }
 
   const parsed = parseTournamentTitle(data.title);
@@ -717,13 +790,21 @@ export async function updateTournament(id: string, updates: Partial<Tournament>)
 }
 
 export async function deleteTournament(id: string): Promise<void> {
-  const { data: existing } = await supabase.from('tournaments').select('title').eq('id', id).maybeSingle();
+  const { data: existing } = await supabase
+    .from('tournaments')
+    .select('title,image_path')
+    .eq('id', id)
+    .maybeSingle();
   const resolvedTitle = parseTournamentTitle(existing?.title).title || 'Tournament Series';
 
   const { error } = await supabase.from('tournaments').delete().eq('id', id);
   if (error) {
     console.error('deleteTournament DB error:', error);
     throw error;
+  }
+
+  if (existing?.image_path) {
+    void deleteImage('tournaments', existing.image_path);
   }
 
   logActivity({
@@ -748,7 +829,7 @@ export async function getPublishedBlogs(): Promise<Blog[]> {
     async () => {
       const { data, error } = await supabase
         .from('blogs')
-        .select('*')
+        .select(BLOG_COLUMNS)
         .eq('published', true)
         .order('published_at', { ascending: false });
 
@@ -773,7 +854,7 @@ export async function getAllBlogs(): Promise<Blog[]> {
     async () => {
       const { data, error } = await supabase
         .from('blogs')
-        .select('*')
+        .select(BLOG_COLUMNS)
         .order('created_at', { ascending: false });
 
       if (error) throw error;
@@ -822,16 +903,26 @@ export async function createBlog(blog: Partial<Blog>): Promise<Blog> {
 }
 
 export async function updateBlog(id: string, updates: Partial<Blog>): Promise<Blog> {
+  const { data: existing } = await supabase
+    .from('blogs')
+    .select('thumbnail_url')
+    .eq('id', id)
+    .maybeSingle();
+
   const { data, error } = await supabase
     .from('blogs')
     .update({ ...updates, updated_at: new Date().toISOString() })
     .eq('id', id)
-    .select()
+    .select(BLOG_COLUMNS)
     .single();
 
   if (error) {
     console.error('updateBlog DB error:', error);
     throw error;
+  }
+
+  if (existing?.thumbnail_url && updates.thumbnail_url && existing.thumbnail_url !== updates.thumbnail_url) {
+    void deleteImage('tournaments', existing.thumbnail_url);
   }
 
   logActivity({
@@ -850,13 +941,21 @@ export async function updateBlog(id: string, updates: Partial<Blog>): Promise<Bl
 }
 
 export async function deleteBlog(id: string): Promise<void> {
-  const { data: existing } = await supabase.from('blogs').select('title').eq('id', id).maybeSingle();
+  const { data: existing } = await supabase
+    .from('blogs')
+    .select('title,thumbnail_url')
+    .eq('id', id)
+    .maybeSingle();
   const resolvedTitle = existing?.title?.trim() || 'Blog Article';
 
   const { error } = await supabase.from('blogs').delete().eq('id', id);
   if (error) {
     console.error('deleteBlog DB error:', error);
     throw error;
+  }
+
+  if (existing?.thumbnail_url) {
+    void deleteImage('tournaments', existing.thumbnail_url);
   }
 
   logActivity({
@@ -881,7 +980,7 @@ export async function getActiveVideos(): Promise<Video[]> {
     async () => {
       const { data, error } = await supabase
         .from('videos')
-        .select('*')
+        .select(VIDEO_COLUMNS)
         .eq('is_active', true)
         .order('created_at', { ascending: false });
 
@@ -907,7 +1006,7 @@ export async function getAllVideos(): Promise<Video[]> {
     async () => {
       const { data, error } = await supabase
         .from('videos')
-        .select('*')
+        .select(VIDEO_COLUMNS)
         .order('created_at', { ascending: false });
 
       if (error) throw error;
@@ -1018,7 +1117,7 @@ export async function getActiveSocialLinks(): Promise<SocialLink[]> {
   try {
     const { data, error } = await supabase
       .from('social_links')
-      .select('*')
+      .select(SOCIAL_LINK_COLUMNS)
       .eq('is_active', true)
       .order('display_order', { ascending: true });
 
@@ -1171,21 +1270,112 @@ export function getStorageUrl(bucket: string, path: string): string {
   }
 }
 
-export async function uploadImage(bucket: string, file: File, folder: string = ''): Promise<string> {
+export async function optimizeImageToWebP(
+  file: File,
+  options: UploadImageOptions = {}
+): Promise<File> {
+  // Preserve GIF animation or non-browser environments unchanged
+  if (typeof document === 'undefined' || file.type === 'image/gif') {
+    return file;
+  }
+
+  const maxWidth = options.maxWidth ?? 1600;
+  const maxHeight = options.maxHeight ?? 1600;
+  const quality = options.quality ?? 0.82;
+
+  return new Promise((resolve) => {
+    const objectUrl = URL.createObjectURL(file);
+    const img = new Image();
+
+    img.onload = () => {
+      try {
+        let targetW = img.naturalWidth;
+        let targetH = img.naturalHeight;
+        if (!targetW || !targetH) {
+          URL.revokeObjectURL(objectUrl);
+          resolve(file);
+          return;
+        }
+
+        const scale = Math.min(1, maxWidth / targetW, maxHeight / targetH);
+        targetW = Math.max(1, Math.round(targetW * scale));
+        targetH = Math.max(1, Math.round(targetH * scale));
+
+        const canvas = document.createElement('canvas');
+        canvas.width = targetW;
+        canvas.height = targetH;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          URL.revokeObjectURL(objectUrl);
+          resolve(file);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, targetW, targetH);
+
+        canvas.toBlob(
+          (blob) => {
+            URL.revokeObjectURL(objectUrl);
+            if (!blob || (scale === 1 && file.type === 'image/webp' && blob.size >= file.size)) {
+              resolve(file);
+              return;
+            }
+            const baseName = file.name.replace(/\.[^.]+$/, '') || 'image';
+            resolve(new File([blob], `${baseName}.webp`, { type: 'image/webp' }));
+          },
+          'image/webp',
+          quality
+        );
+      } catch {
+        URL.revokeObjectURL(objectUrl);
+        resolve(file);
+      }
+    };
+
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      resolve(file);
+    };
+
+    img.src = objectUrl;
+  });
+}
+
+function extractStorageObjectPath(bucket: string, urlOrPath: string): string | null {
+  if (!urlOrPath || urlOrPath.startsWith('data:') || urlOrPath.startsWith('blob:')) {
+    return null;
+  }
+  const marker = `/storage/v1/object/public/${bucket}/`;
+  const idx = urlOrPath.indexOf(marker);
+  if (idx !== -1) {
+    return decodeURIComponent(urlOrPath.slice(idx + marker.length).split('?')[0]);
+  }
+  if (!urlOrPath.startsWith('http://') && !urlOrPath.startsWith('https://') && !urlOrPath.startsWith('/')) {
+    return urlOrPath;
+  }
+  return null;
+}
+
+export async function uploadImage(
+  bucket: string,
+  file: File,
+  folder: string = '',
+  options?: UploadImageOptions
+): Promise<string> {
   const check = validateImageUpload(file);
   if (!check.valid) {
     throw new Error(check.error);
   }
 
-  const fileExt = file.name.split('.').pop();
-  const cleanExt = (fileExt || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const optimized = await optimizeImageToWebP(file, options);
+  const fileExt = optimized.name.split('.').pop();
+  const cleanExt = (fileExt || 'webp').toLowerCase().replace(/[^a-z0-9]/g, '');
   const safeFolder = folder.replace(/[^a-zA-Z0-9/_-]/g, '');
   const fileName = `${safeFolder ? safeFolder + '/' : ''}${Date.now()}-${Math.random().toString(36).substring(2, 8)}.${cleanExt}`;
 
-  const { data, error } = await supabase.storage.from(bucket).upload(fileName, file, {
-    cacheControl: '3600',
+  const { data, error } = await supabase.storage.from(bucket).upload(fileName, optimized, {
+    cacheControl: '31536000',
     upsert: false,
-    contentType: file.type,
+    contentType: optimized.type,
   });
 
   if (error) {
@@ -1196,10 +1386,11 @@ export async function uploadImage(bucket: string, file: File, folder: string = '
   return pubData?.publicUrl || data?.path || fileName;
 }
 
-export async function deleteImage(bucket: string, path: string): Promise<void> {
-  if (!path || path.startsWith('data:') || path.startsWith('http')) return;
+export async function deleteImage(bucket: string, pathOrUrl: string): Promise<void> {
+  const objectPath = extractStorageObjectPath(bucket, pathOrUrl);
+  if (!objectPath) return;
   try {
-    await supabase.storage.from(bucket).remove([path]);
+    await supabase.storage.from(bucket).remove([objectPath]);
   } catch (err) {
     console.warn('deleteImage error:', err);
   }
@@ -1344,6 +1535,7 @@ export async function updateOtherSport(id: string, updates: Partial<OtherSport>)
     throw new Error('Sport not found');
   }
 
+  const prevImage = all[index].image;
   const updated: OtherSport = {
     ...all[index],
     ...updates,
@@ -1353,6 +1545,10 @@ export async function updateOtherSport(id: string, updates: Partial<OtherSport>)
 
   all[index] = updated;
   await saveAllOtherSports(all);
+
+  if (prevImage && updates.image && prevImage !== updates.image) {
+    void deleteImage('tournaments', prevImage);
+  }
 
   logActivity({
     action_type: 'updated',
@@ -1376,6 +1572,9 @@ export async function deleteOtherSport(id: string): Promise<void> {
   await saveAllOtherSports(filtered);
 
   if (target) {
+    if (target.image) {
+      void deleteImage('tournaments', target.image);
+    }
     logActivity({
       action_type: 'deleted',
       entity_type: 'other_sport',

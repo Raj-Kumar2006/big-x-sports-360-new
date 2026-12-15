@@ -3,13 +3,16 @@ import { Flame, Compass } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import CarouselControls, { useHorizontalOverflow } from '../common/CarouselControls';
 import { cn } from '../../lib/utils';
-import { getActiveOtherSports, getStorageUrl } from '../../services/contentService';
+import { getActiveOtherSports, getStorageUrl, peekContentCache } from '../../services/contentService';
 import { sanitizeHref } from '../../lib/validation';
 import type { OtherSport } from '../../types';
 
 export default function OtherSports() {
-  const [sports, setSports] = useState<OtherSport[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [sports, setSports] = useState<OtherSport[]>(() => {
+    const cached = peekContentCache<OtherSport[]>('other_sports');
+    return Array.isArray(cached) ? cached.filter((s) => s.is_active) : [];
+  });
+  const [loading, setLoading] = useState(() => sports.length === 0);
   const [activeCategory, setActiveCategory] = useState<string>('All Sports');
   const [brokenImageIds, setBrokenImageIds] = useState<Record<string, boolean>>({});
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -83,8 +86,8 @@ export default function OtherSports() {
         {/* Section Header */}
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-2.5 sm:gap-3 mb-4">
           <div>
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-[0.06em] bg-red-600/10 text-red-600 border border-red-500/20 mb-1.5">
-              <Flame className="w-3 h-3 text-red-600 fill-red-600" />
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-[0.06em] bg-red-600/10 text-red-700 border border-red-500/20 mb-1.5">
+              <Flame className="w-3 h-3 text-red-700 fill-red-700" />
               <span>Multi-Sport Arena</span>
             </div>
             <h2 className="text-lg sm:text-2xl font-extrabold text-gray-900 tracking-tight">

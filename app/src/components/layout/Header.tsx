@@ -159,19 +159,18 @@ export default function Header() {
     }
   }, [dataLoaded, allMatches.length]);
 
-  // Pre-load on mount + keep in sync when admin edits content
+  // Refresh search index when admin edits content (only if already loaded; search otherwise loads on demand)
   useEffect(() => {
-    const timer = setTimeout(() => {
-      loadSearchData();
-    }, 1000);
-
-    const handleContentUpdated = () => loadSearchData(true);
+    const handleContentUpdated = () => {
+      if (dataLoaded) {
+        loadSearchData(true);
+      }
+    };
     window.addEventListener('bigx_content_updated', handleContentUpdated);
     return () => {
-      clearTimeout(timer);
       window.removeEventListener('bigx_content_updated', handleContentUpdated);
     };
-  }, [loadSearchData]);
+  }, [loadSearchData, dataLoaded]);
 
   // Filtered Results (multi-word token match across all content types)
   const filteredResults = useMemo(() => {
@@ -579,20 +578,23 @@ export default function Header() {
             {/* ============================================================ */}
             <div className="flex items-center shrink-0 z-10">
               <Link to="/" className="flex items-center group py-1">
-                <img
-                  src="/logo-sm.png"
-                  alt="BIG X SPORTS 360"
-                  width={124}
-                  height={40}
-                  decoding="async"
-                  className="h-8 sm:h-9 md:h-10 w-auto object-contain"
-                  onError={(e) => {
-                    const target = e.currentTarget;
-                    target.style.display = 'none';
-                    const fallback = target.nextElementSibling as HTMLElement;
-                    if (fallback) fallback.style.display = 'flex';
-                  }}
-                />
+                <picture>
+                  <source srcSet="/logo-sm.webp" type="image/webp" />
+                  <img
+                    src="/logo-sm.png"
+                    alt="BIG X SPORTS 360"
+                    width={124}
+                    height={40}
+                    decoding="async"
+                    className="h-8 sm:h-9 md:h-10 w-auto object-contain"
+                    onError={(e) => {
+                      const target = e.currentTarget;
+                      target.style.display = 'none';
+                      const fallback = target.parentElement?.nextElementSibling as HTMLElement;
+                      if (fallback) fallback.style.display = 'flex';
+                    }}
+                  />
+                </picture>
                 <div className="hidden items-center gap-1.5 font-black text-lg tracking-tight text-white">
                   <span className="text-red-500 font-extrabold text-xl tracking-tighter">BIG X</span>
                   <span className="text-white font-extrabold text-base">SPORTS 360</span>
@@ -770,15 +772,18 @@ export default function Header() {
               onClick={() => setIsMobileMenuOpen(false)}
               className="flex items-center"
             >
-              <img
-                src="/logo-sm.png"
-                alt="BIG X SPORTS 360"
-                width={87}
-                height={28}
-                loading="lazy"
-                decoding="async"
-                className="h-7 w-auto object-contain"
-              />
+              <picture>
+                <source srcSet="/logo-sm.webp" type="image/webp" />
+                <img
+                  src="/logo-sm.png"
+                  alt="BIG X SPORTS 360"
+                  width={87}
+                  height={28}
+                  loading="lazy"
+                  decoding="async"
+                  className="h-7 w-auto object-contain"
+                />
+              </picture>
             </Link>
 
             <button

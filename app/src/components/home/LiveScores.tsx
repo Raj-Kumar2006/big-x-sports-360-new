@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useMemo } from 'react';
+import { useState, useRef, useEffect, useMemo, lazy, Suspense } from 'react';
 import {
   getAllMatches,
   getLiveMatches,
@@ -13,7 +13,8 @@ import MatchScoreCard, {
   buildCompactHeaderParts,
 } from '../common/MatchScoreCard';
 import CarouselControls, { useHorizontalOverflow } from '../common/CarouselControls';
-import AllFixturesModal from '../common/AllFixturesModal';
+
+const AllFixturesModal = lazy(() => import('../common/AllFixturesModal'));
 
 const POPULAR_TOURNAMENTS: Array<{
   key: string;
@@ -235,6 +236,36 @@ export default function LiveScores() {
       return mapped;
     };
 
+    const isStaleLiveOverwrite = (prevItem: any, nextStatus: number, nextScoreA: string, nextScoreB: string) => {
+      // Never revert a completed/abandoned match back to live from a slower poll
+      if ((prevItem.status === 2 || prevItem.status === 4) && nextStatus === 3) {
+        return true;
+      }
+      if (prevItem.status === 3 && nextStatus === 3) {
+        const parseScore = (s: string) => {
+          const runs = s.match(/\b(\d+)\s*(?:\/\s*\d+)?/);
+          const ov = s.match(/\((\d+(?:\.\d+)?)/);
+          return {
+            runs: runs ? Number(runs[1]) : -1,
+            overs: ov ? Number(ov[1]) : -1,
+          };
+        };
+        const pA = parseScore(prevItem.teama?.scores_full || '');
+        const nA = parseScore(nextScoreA || '');
+        const pB = parseScore(prevItem.teamb?.scores_full || '');
+        const nB = parseScore(nextScoreB || '');
+        if (
+          (pA.overs >= 0 && nA.overs >= 0 && nA.overs < pA.overs) ||
+          (pB.overs >= 0 && nB.overs >= 0 && nB.overs < pB.overs) ||
+          (pA.overs === nA.overs && nA.runs >= 0 && nA.runs < pA.runs) ||
+          (pB.overs === nB.overs && nB.runs >= 0 && nB.runs < pB.runs)
+        ) {
+          return true;
+        }
+      }
+      return false;
+    };
+
     const applyPatchToMatchList = (
       matchId: number,
       status: number,
@@ -251,6 +282,9 @@ export default function LiveScores() {
           const nextSub = status === 3 ? (note || 'In Progress') : '';
           const resolvedA = teamAScore || item.teama?.scores_full || '';
           const resolvedB = teamBScore || item.teamb?.scores_full || '';
+          if (isStaleLiveOverwrite(item, status, resolvedA, resolvedB)) {
+            return item;
+          }
           if (
             item.status === status &&
             item.teama?.scores_full === resolvedA &&
@@ -290,33 +324,38 @@ export default function LiveScores() {
         pushUnsubscribe = null;
       }
       if (liveIds.length > 0) {
-        pushUnsubscribe = subscribeToMatchPushUpdates(liveIds, (id, payload) => {
+        // Defer secondary per-match push channels briefly so initial paint/hydration is uncontested
+        const t = setTimeout(() => {
           if (cancelled) return;
-          const info = payload?.match_info || payload;
-          const live = payload?.live;
-          const status = Number(info?.status || 3);
-          const scoreA = info?.teama?.scores_full || info?.teama?.scores || '';
-          const scoreB = info?.teamb?.scores_full || info?.teamb?.scores || '';
-          const note = info?.status_note || live?.status_note || '';
-          const eq = info?.equation || '';
-          if (scoreA || scoreB || note || status === 2 || status === 4) {
-            applyPatchToMatchList(id, status, scoreA, scoreB, note, eq);
-          } else {
-            void getFullMatchData(id, true)
-              .then((full) => {
-                if (cancelled || !full?.match) return;
-                applyPatchToMatchList(
-                  id,
-                  Number(full.match.status || 3),
-                  full.match.teama?.scores_full || full.match.teama?.scores || '',
-                  full.match.teamb?.scores_full || full.match.teamb?.scores || '',
-                  full.match.status_note || '',
-                  full.match.equation || ''
-                );
-              })
-              .catch(() => {});
-          }
-        });
+          pushUnsubscribe = subscribeToMatchPushUpdates(liveIds, (id, payload) => {
+            if (cancelled) return;
+            const info = payload?.match_info || payload;
+            const live = payload?.live;
+            const status = Number(info?.status || 3);
+            const scoreA = info?.teama?.scores_full || info?.teama?.scores || '';
+            const scoreB = info?.teamb?.scores_full || info?.teamb?.scores || '';
+            const note = info?.status_note || live?.status_note || '';
+            const eq = info?.equation || '';
+            if (scoreA || scoreB || note || status === 2 || status === 4) {
+              applyPatchToMatchList(id, status, scoreA, scoreB, note, eq);
+            } else {
+              void getFullMatchData(id, true)
+                .then((full) => {
+                  if (cancelled || !full?.match) return;
+                  applyPatchToMatchList(
+                    id,
+                    Number(full.match.status || 3),
+                    full.match.teama?.scores_full || full.match.teama?.scores || '',
+                    full.match.teamb?.scores_full || full.match.teamb?.scores || '',
+                    full.match.status_note || '',
+                    full.match.equation || ''
+                  );
+                })
+                .catch(() => {});
+            }
+          });
+        }, 400);
+        pushUnsubscribe = () => clearTimeout(t);
       }
     };
 
@@ -350,6 +389,16 @@ export default function LiveScores() {
         const updated = prev.map((item) => {
           const fresh = liveById.get(Number(item.match_id));
           if (!fresh) return item;
+          if (
+            isStaleLiveOverwrite(
+              item,
+              Number(fresh.status),
+              fresh.teama?.scores_full || '',
+              fresh.teamb?.scores_full || ''
+            )
+          ) {
+            return item;
+          }
           if (
             item.status === fresh.status &&
             item.teama?.scores_full === fresh.teama?.scores_full &&
@@ -425,6 +474,7 @@ export default function LiveScores() {
       }, delayMs ?? resolvePollDelayMs());
     };
 
+    let initialDetailsTimer: ReturnType<typeof setTimeout> | null = null;
     const fetchInitialMatches = async () => {
       try {
         const res = await getAllMatches();
@@ -435,7 +485,10 @@ export default function LiveScores() {
           setMatches(mappedApi);
           ensurePushSubscriptions(mappedApi);
           setSyncInfo(getLastSyncStatus());
-          void syncFeaturedLiveDetails(false);
+          // Defer supplementary /info detail fetches slightly so they do not block initial hydration
+          initialDetailsTimer = setTimeout(() => {
+            if (!cancelled) void syncFeaturedLiveDetails(false);
+          }, 1800);
         } else {
           setMatches((prev) => (prev.length > 0 ? prev : []));
         }
@@ -514,6 +567,7 @@ export default function LiveScores() {
     return () => {
       cancelled = true;
       if (pollTimer) clearTimeout(pollTimer);
+      if (initialDetailsTimer) clearTimeout(initialDetailsTimer);
       if (pushUnsubscribe) pushUnsubscribe();
       unsubscribeRealtime();
       unsubscribeLocalSummary();
@@ -640,7 +694,7 @@ export default function LiveScores() {
               {[1, 2, 3, 4].map((i) => (
                 <div
                   key={i}
-                  className="w-[260px] sm:w-[278px] md:w-[292px] h-[132px] bg-white rounded-md border border-gray-200/90 p-3.5 flex flex-col justify-between shrink-0 shadow-xs animate-pulse"
+                  className="w-[260px] sm:w-[278px] md:w-[292px] h-[148px] bg-white rounded-md border border-gray-200/90 p-3.5 flex flex-col justify-between shrink-0 shadow-xs animate-pulse"
                 >
                   <div className="flex items-center justify-between">
                     <div className="h-3 w-32 bg-gray-200/80 rounded" />
@@ -702,12 +756,16 @@ export default function LiveScores() {
         />
       </div>
 
-      {/* All Fixtures & Matches Full View Modal */}
-      <AllFixturesModal
-        isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        matches={matches}
-      />
+      {/* All Fixtures & Matches Full View Modal (lazy loaded on demand) */}
+      {isModalOpen && (
+        <Suspense fallback={null}>
+          <AllFixturesModal
+            isOpen={isModalOpen}
+            onClose={() => setIsModalOpen(false)}
+            matches={matches}
+          />
+        </Suspense>
+      )}
     </section>
   );
 }

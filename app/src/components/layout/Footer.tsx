@@ -66,22 +66,25 @@ export default function Footer() {
           {/* Left: Brand Identity */}
           <div className="sm:col-span-2 lg:col-span-4 space-y-3.5">
             <Link to="/" className="inline-block">
-              <img
-                src="/logo-sm.png"
-                alt="BIG X SPORTS 360"
-                width={124}
-                height={40}
-                loading="lazy"
-                decoding="async"
-                className="h-9 sm:h-10 w-auto object-contain"
-              />
+              <picture>
+                <source srcSet="/logo-sm.webp" type="image/webp" />
+                <img
+                  src="/logo-sm.png"
+                  alt="BIG X SPORTS 360"
+                  width={124}
+                  height={40}
+                  loading="lazy"
+                  decoding="async"
+                  className="h-9 sm:h-10 w-auto object-contain"
+                />
+              </picture>
             </Link>
 
             <p className="text-xs sm:text-[13px] text-slate-400 leading-relaxed max-w-xs">
               Independent digital sports media covering live cricket scores, breaking news, match analysis, statistics, and official highlights.
             </p>
 
-            <p className="text-[11px] text-slate-500 font-medium">
+            <p className="text-[11px] text-slate-400 font-medium">
               New Delhi, India · Digital Sports Desk
             </p>
           </div>

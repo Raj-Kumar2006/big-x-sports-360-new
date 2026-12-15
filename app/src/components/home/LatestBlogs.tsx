@@ -1,14 +1,16 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { Calendar, Newspaper, ArrowRight } from 'lucide-react';
 import CarouselControls, { useHorizontalOverflow } from '../common/CarouselControls';
-import { getPublishedBlogs } from '../../services/contentService';
+import { getPublishedBlogs, peekContentCache } from '../../services/contentService';
 import { sanitizeHref } from '../../lib/validation';
 import { cn } from '../../lib/utils';
 import type { Blog } from '../../types';
 
 export default function LatestBlogs() {
-  const [blogs, setBlogs] = useState<Blog[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [blogs, setBlogs] = useState<Blog[]>(
+    () => peekContentCache<Blog[]>('published_blogs') || []
+  );
+  const [loading, setLoading] = useState(() => blogs.length === 0);
   const [activeCategory, setActiveCategory] = useState<string>('All Stories');
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -87,8 +89,8 @@ export default function LatestBlogs() {
         {/* Section Header */}
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-2.5 sm:gap-3 mb-4">
           <div>
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-[0.06em] bg-red-600/10 text-red-600 border border-red-500/20 mb-1.5">
-              <Newspaper className="w-3 h-3 text-red-600" />
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-[0.06em] bg-red-600/10 text-red-700 border border-red-500/20 mb-1.5">
+              <Newspaper className="w-3 h-3 text-red-700" />
               <span>Sports &amp; Cricket Wire</span>
             </div>
             <h2 className="text-lg sm:text-2xl font-extrabold text-gray-900 tracking-tight">
@@ -206,8 +208,8 @@ export default function LatestBlogs() {
                   <div className="p-2.5 sm:p-3 flex-1 flex flex-col justify-between bg-white">
                     <div>
                       {/* Date Only */}
-                      <div className="flex items-center gap-1 text-[10px] text-gray-400 font-medium mb-1">
-                        <Calendar className="w-2.5 h-2.5 text-red-500 shrink-0" />
+                      <div className="flex items-center gap-1 text-[10px] text-gray-600 font-medium mb-1">
+                        <Calendar className="w-2.5 h-2.5 text-red-600 shrink-0" />
                         <span>{formattedDate}</span>
                       </div>
 
@@ -233,7 +235,7 @@ export default function LatestBlogs() {
 
                     {/* Compact Card Footer */}
                     <div className="mt-2 pt-2 border-t border-gray-100 flex items-center justify-between text-[10px]">
-                      <span className="font-semibold text-gray-400 uppercase tracking-wider">
+                      <span className="font-semibold text-gray-600 uppercase tracking-wider">
                         Big X Wire
                       </span>
 

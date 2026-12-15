@@ -19,28 +19,36 @@ export function useHorizontalOverflow(
       return;
     }
 
+    let rafId = 0;
     const measure = () => {
+      rafId = 0;
       const node = scrollRef.current;
       if (!node) {
         setHasOverflow(false);
         return;
       }
-      setHasOverflow(node.scrollWidth > node.clientWidth + 2);
+      const next = node.scrollWidth > node.clientWidth + 2;
+      setHasOverflow((prev) => (prev === next ? prev : next));
     };
 
-    const rafId = requestAnimationFrame(measure);
+    const scheduleMeasure = () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(measure);
+    };
+
+    scheduleMeasure();
 
     let ro: ResizeObserver | null = null;
     if (typeof ResizeObserver !== 'undefined') {
-      ro = new ResizeObserver(measure);
+      ro = new ResizeObserver(scheduleMeasure);
       ro.observe(el);
     }
-    window.addEventListener('resize', measure, { passive: true });
+    window.addEventListener('resize', scheduleMeasure, { passive: true });
 
     return () => {
-      cancelAnimationFrame(rafId);
+      if (rafId) cancelAnimationFrame(rafId);
       ro?.disconnect();
-      window.removeEventListener('resize', measure);
+      window.removeEventListener('resize', scheduleMeasure);
     };
   }, [scrollRef, depKey]);
 

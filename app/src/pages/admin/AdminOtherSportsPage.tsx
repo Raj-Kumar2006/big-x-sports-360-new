@@ -194,7 +194,11 @@ export default function AdminOtherSportsPage() {
     try {
       let finalImagePath = form.image.trim();
       if (imageFile) {
-        finalImagePath = await uploadImage('tournaments', imageFile, 'sports');
+        finalImagePath = await uploadImage('tournaments', imageFile, 'sports', {
+          maxWidth: 256,
+          maxHeight: 256,
+          quality: 0.82,
+        });
       }
 
       const payload = {

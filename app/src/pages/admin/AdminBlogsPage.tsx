@@ -578,7 +578,11 @@ export default function AdminBlogsPage() {
                         setThumbDimensions({ width: w, height: h });
                         setUploadingThumb(true);
                         try {
-                          const url = await uploadImage('tournaments', file, 'blogs');
+                          const url = await uploadImage('tournaments', file, 'blogs', {
+                            maxWidth: 800,
+                            maxHeight: 450,
+                            quality: 0.82,
+                          });
                           setForm((prev) => ({ ...prev, thumbnail_url: url }));
                           toast.success('Thumbnail Uploaded', `${w} × ${h} px image ready.`);
                         } catch {

@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { getActiveBanners, getStorageUrl } from '../../services/contentService';
+import { getActiveBanners, getPrimaryActiveBanner, getStorageUrl } from '../../services/contentService';
 import { sanitizeHref } from '../../lib/validation';
 import type { Banner } from '../../types';
 
@@ -32,34 +32,65 @@ export default function HeroBanner() {
     pointerId: null,
   });
   const suppressNextClickRef = useRef(false);
+  const deferredTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const fetchBanners = useCallback(() => {
-    getActiveBanners()
-      .then((data) => {
-        const active = data || [];
-        setBanners(active);
-        try {
-          localStorage.setItem(BANNERS_CACHE_KEY, JSON.stringify(active));
-        } catch {
-          // Ignore storage quota errors
+  const fetchBanners = useCallback((forceAll = false) => {
+    const loadAll = () => {
+      void getActiveBanners()
+        .then((data) => {
+          const active = data || [];
+          setBanners(active);
+          try {
+            localStorage.setItem(BANNERS_CACHE_KEY, JSON.stringify(active));
+          } catch {
+            // Ignore storage quota errors
+          }
+          setCurrent((prev) => (active.length > 0 && prev >= active.length ? 0 : prev));
+        })
+        .catch((err) => {
+          console.warn('HeroBanner fetch error:', err);
+        })
+        .finally(() => {
+          setLoading(false);
+        });
+    };
+
+    if (forceAll || readCachedBanners().length > 0) {
+      loadAll();
+      return;
+    }
+
+    // Fetch only the first banner slide immediately for fast LCP, then hydrate remaining slides
+    void getPrimaryActiveBanner()
+      .then((firstOnly) => {
+        if (firstOnly.length > 0) {
+          setBanners((prev) => (prev.length > 1 ? prev : firstOnly));
         }
-        setCurrent((prev) => (active.length > 0 && prev >= active.length ? 0 : prev));
+        setLoading(false);
       })
       .catch((err) => {
-        console.warn('HeroBanner fetch error:', err);
+        console.warn('HeroBanner primary fetch error:', err);
+        setLoading(false);
       })
       .finally(() => {
-        setLoading(false);
+        if (deferredTimerRef.current) clearTimeout(deferredTimerRef.current);
+        deferredTimerRef.current = setTimeout(() => {
+          loadAll();
+        }, 3500);
       });
   }, []);
 
   useEffect(() => {
-    fetchBanners();
+    fetchBanners(false);
 
-    const handleUpdate = () => fetchBanners();
+    const handleUpdate = () => fetchBanners(true);
     window.addEventListener('storage', handleUpdate);
     window.addEventListener('bigx_content_updated', handleUpdate);
     return () => {
+      if (deferredTimerRef.current) {
+        clearTimeout(deferredTimerRef.current);
+        deferredTimerRef.current = null;
+      }
       window.removeEventListener('storage', handleUpdate);
       window.removeEventListener('bigx_content_updated', handleUpdate);
     };
@@ -97,6 +128,28 @@ export default function HeroBanner() {
   const imageUrl = resolveBannerUrl(activeBanner?.image_path);
   const mobileImageUrl = resolveBannerUrl(activeBanner?.mobile_image_path);
   const hasSeparateMobile = Boolean(mobileImageUrl);
+  const isHttpAsset = (u: string) => /^https?:\/\//i.test(u) || u.startsWith('/');
+
+  // Preload critical LCP Slide #1 image ONLY when URL is a real external/storage URL (never data: URIs)
+  useEffect(() => {
+    const first = banners[0];
+    if (!first) return;
+    const desktopUrl = resolveBannerUrl(first.image_path);
+    const mobileUrl = resolveBannerUrl(first.mobile_image_path);
+    const isSmallViewport = typeof window !== 'undefined' && window.innerWidth < 768;
+    const targetHref = isSmallViewport && mobileUrl ? mobileUrl : desktopUrl || mobileUrl;
+    if (!targetHref || !isHttpAsset(targetHref)) return;
+
+    const existing = document.head.querySelector(`link[rel="preload"][data-hero-lcp="true"]`) as HTMLLinkElement | null;
+    if (existing && existing.href === targetHref) return;
+    const linkEl = existing || document.createElement('link');
+    linkEl.rel = 'preload';
+    linkEl.as = 'image';
+    linkEl.setAttribute('data-hero-lcp', 'true');
+    linkEl.setAttribute('fetchpriority', 'high');
+    linkEl.href = targetHref;
+    if (!existing) document.head.appendChild(linkEl);
+  }, [banners]);
 
   useEffect(() => {
     if (imgRef.current && imgRef.current.complete && imgRef.current.naturalWidth > 0) {
@@ -106,7 +159,7 @@ export default function HeroBanner() {
     }
   }, [imageUrl, mobileImageUrl]);
 
-  // Clean subtle shimmer while initial banner list loads (zero CLS)
+  // Fixed-height placeholder while initial banner resolves (prevents 0.19+ CLS when banner appears)
   if (loading) {
     return (
       <div className="max-w-[1480px] mx-auto px-3 sm:px-5 lg:px-6 mt-2 sm:mt-3.5 select-none">
@@ -188,7 +241,7 @@ export default function HeroBanner() {
   const slideContent = (
     <>
       {!imgLoaded && (imageUrl || mobileImageUrl) && (
-        <div className="absolute inset-0 skeleton pointer-events-none" />
+        <div className="absolute inset-0 bg-slate-200/80 pointer-events-none" />
       )}
       {imageUrl || mobileImageUrl ? (
         <picture className="block w-full h-full pointer-events-none">
@@ -201,15 +254,14 @@ export default function HeroBanner() {
             alt="Promotional Banner"
             width={1480}
             height={390}
+            sizes="(max-width: 767px) 100vw, min(1480px, 100vw)"
             draggable={false}
-            fetchPriority="high"
+            fetchPriority={current === 0 ? 'high' : 'auto'}
             loading="eager"
-            decoding="sync"
+            decoding="async"
             onLoad={() => setImgLoaded(true)}
             onError={() => setImgLoaded(true)}
-            className={`w-full h-full object-cover transition-opacity duration-300 pointer-events-none ${
-              imgLoaded ? 'opacity-100' : 'opacity-0'
-            } ${
+            className={`relative z-10 w-full h-full object-cover pointer-events-none ${
               hasSeparateMobile
                 ? 'object-center'
                 : 'object-[8%_center] sm:object-[15%_center] md:object-center'
@@ -299,7 +351,7 @@ export default function HeroBanner() {
 
         {/* Dot Carousel Indicators (only if > 1 slide) */}
         {total > 1 && (
-          <div className="absolute bottom-1.5 sm:bottom-3 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1 sm:gap-1.5 px-2 py-0.5 sm:px-3 sm:py-1 rounded-full bg-black/60">
+          <div className="absolute bottom-1.5 sm:bottom-2.5 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-full bg-black/55 border border-white/10">
             {Array.from({ length: total }).map((_, idx) => (
               <button
                 key={idx}
@@ -312,8 +364,8 @@ export default function HeroBanner() {
                 aria-label={`Go to slide ${idx + 1}`}
                 className={`rounded-full transition-[width,background-color] duration-200 cursor-pointer ${
                   current === idx
-                    ? 'w-3.5 sm:w-5 h-1.5 sm:h-2 bg-red-600'
-                    : 'w-1.5 sm:w-2 h-1.5 sm:h-2 bg-white/60 hover:bg-white'
+                    ? 'w-4 sm:w-5 h-1.5 sm:h-2 bg-red-600'
+                    : 'w-1.5 sm:w-2 h-1.5 sm:h-2 bg-white/65 hover:bg-white'
                 }`}
               />
             ))}

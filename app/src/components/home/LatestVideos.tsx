@@ -2,13 +2,15 @@ import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { ExternalLink } from 'lucide-react';
 import CarouselControls, { useHorizontalOverflow } from '../common/CarouselControls';
 import YouTubePlayLogo from '../common/YouTubePlayLogo';
-import { getActiveVideos } from '../../services/contentService';
+import { getActiveVideos, peekContentCache } from '../../services/contentService';
 import { cn } from '../../lib/utils';
 import type { Video } from '../../types';
 
 export default function LatestVideos() {
-  const [videos, setVideos] = useState<Video[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [videos, setVideos] = useState<Video[]>(
+    () => peekContentCache<Video[]>('active_videos') || []
+  );
+  const [loading, setLoading] = useState(() => videos.length === 0);
   const [activeCategory, setActiveCategory] = useState<string>('All Videos');
   const [playingId, setPlayingId] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -87,8 +89,8 @@ export default function LatestVideos() {
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-2.5 sm:gap-3 mb-4">
           <div>
             {/* YouTube Wire Badge */}
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-[0.06em] bg-red-600/10 text-red-600 border border-red-500/20 mb-1.5">
-              <svg className="w-3 h-3 fill-red-600 shrink-0" viewBox="0 0 24 24">
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-[0.06em] bg-red-600/10 text-red-700 border border-red-500/20 mb-1.5">
+              <svg className="w-3 h-3 fill-red-700 shrink-0" viewBox="0 0 24 24">
                 <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z" />
               </svg>
               <span>Official YouTube Highlights</span>
@@ -162,9 +164,12 @@ export default function LatestVideos() {
             {filteredVideos.map((video) => {
               const videoId = video.youtube_video_id;
               const isPlaying = playingId === video.id;
-              const thumbUrl =
+              const rawThumb =
                 video.thumbnail_url ||
-                (videoId ? `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` : '');
+                (videoId ? `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg` : '');
+              const thumbUrl = videoId
+                ? rawThumb.replace(/\/(hqdefault|sddefault|maxresdefault)\.jpg(\?.*)?$/i, '/mqdefault.jpg$2')
+                : rawThumb;
 
               return (
                 <div
@@ -192,11 +197,16 @@ export default function LatestVideos() {
                         <img
                           src={thumbUrl}
                           alt={video.title}
-                          width={235}
-                          height={132}
+                          width={320}
+                          height={180}
                           className="w-full h-full object-cover"
                           loading="lazy"
                           decoding="async"
+                          onError={(e) => {
+                            if (videoId && !e.currentTarget.src.includes('hqdefault.jpg')) {
+                              e.currentTarget.src = `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
+                            }
+                          }}
                         />
                         <div className="absolute inset-0 bg-black/20 group-hover/play:bg-black/10 transition-colors flex items-center justify-center">
                           <YouTubePlayLogo className="w-11 h-8 drop-shadow-md" />
@@ -214,14 +224,14 @@ export default function LatestVideos() {
                     <div>
                       {video.category && (
                         <div className="mb-1">
-                          <span className="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider bg-red-600/10 text-red-600 border border-red-500/20">
+                          <span className="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider bg-red-600/10 text-red-700 border border-red-500/20">
                             {video.category}
                           </span>
                         </div>
                       )}
-                      <h4 className="font-bold text-gray-900 text-xs leading-snug line-clamp-2 group-hover:text-red-600 transition-colors">
+                      <h3 className="font-bold text-gray-900 text-xs leading-snug line-clamp-2 group-hover:text-red-600 transition-colors">
                         {video.title}
-                      </h4>
+                      </h3>
                       {video.description && video.description.trim() !== video.title.trim() && (
                         <p className="text-gray-500 text-[10px] sm:text-[11px] mt-1 line-clamp-1">
                           {video.description}

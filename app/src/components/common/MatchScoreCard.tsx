@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { memo } from 'react';
 import TeamFlag from './TeamFlag';
 import { formatCompactScoreParts } from '../../services/cricketApi';
 
@@ -185,7 +186,7 @@ interface MatchScoreCardProps {
   className?: string;
 }
 
-export default function MatchScoreCard({
+function MatchScoreCard({
   match,
   onClick,
   className = '',
@@ -230,7 +231,7 @@ export default function MatchScoreCard({
     <Link
       to={`/match/${match.match_id}`}
       onClick={onClick}
-      className={`group/card bg-white rounded-md border border-gray-200/90 shadow-xs hover:shadow-md hover:border-gray-300 transition-[box-shadow,border-color] duration-200 p-3.5 flex flex-col justify-between gap-2.5 overflow-hidden font-match-card ${className}`}
+      className={`group/card bg-white rounded-md border border-gray-200/90 shadow-xs hover:shadow-md hover:border-gray-300 transition-[box-shadow,border-color] duration-200 p-3.5 min-h-[148px] flex flex-col justify-between gap-2.5 overflow-hidden font-match-card ${className}`}
     >
       {/* Top Row: Compact Format + Series/Teams Context | Solid Status Pill */}
       <div className="flex items-center justify-between gap-2 min-h-[20px]">
@@ -354,3 +355,5 @@ export default function MatchScoreCard({
     </Link>
   );
 }
+
+export default memo(MatchScoreCard);
