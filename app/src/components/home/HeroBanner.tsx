@@ -21,10 +21,8 @@ export default function HeroBanner() {
   const [banners, setBanners] = useState<Banner[]>(() => readCachedBanners());
   const [current, setCurrent] = useState(0);
   const [loading, setLoading] = useState(() => banners.length === 0);
-  const [imgLoaded, setImgLoaded] = useState(false);
   const [dragOffsetPx, setDragOffsetPx] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
-  const imgRef = useRef<HTMLImageElement | null>(null);
   const dragStartRef = useRef<{ x: number; y: number; active: boolean; pointerId: number | null }>({
     x: 0,
     y: 0,
@@ -115,8 +113,6 @@ export default function HeroBanner() {
     return () => clearInterval(timer);
   }, [next, total, current, isDragging]);
 
-  // Reset load fade cleanly if slide URL changes, or reveal immediately if cached
-  const activeBanner = banners[current];
   const resolveBannerUrl = (path?: string | null) => {
     const clean = path?.trim();
     if (!clean) return '';
@@ -125,9 +121,6 @@ export default function HeroBanner() {
     }
     return getStorageUrl('banners', clean);
   };
-  const imageUrl = resolveBannerUrl(activeBanner?.image_path);
-  const mobileImageUrl = resolveBannerUrl(activeBanner?.mobile_image_path);
-  const hasSeparateMobile = Boolean(mobileImageUrl);
   const isHttpAsset = (u: string) => /^https?:\/\//i.test(u) || u.startsWith('/');
 
   // Preload critical LCP Slide #1 image ONLY when URL is a real external/storage URL (never data: URIs)
@@ -151,14 +144,6 @@ export default function HeroBanner() {
     if (!existing) document.head.appendChild(linkEl);
   }, [banners]);
 
-  useEffect(() => {
-    if (imgRef.current && imgRef.current.complete && imgRef.current.naturalWidth > 0) {
-      setImgLoaded(true);
-    } else {
-      setImgLoaded(false);
-    }
-  }, [imageUrl, mobileImageUrl]);
-
   // Fixed-height placeholder while initial banner resolves (prevents 0.19+ CLS when banner appears)
   if (loading) {
     return (
@@ -172,9 +157,6 @@ export default function HeroBanner() {
   if (total === 0) {
     return null;
   }
-
-  const rawTargetLink = activeBanner?.target_url || '';
-  const targetLink = rawTargetLink ? sanitizeHref(rawTargetLink, '') : '';
 
   const SWIPE_THRESHOLD_PX = 40;
 
@@ -209,7 +191,7 @@ export default function HeroBanner() {
     if (Math.abs(dx) > 8) {
       suppressNextClickRef.current = true;
     }
-    setDragOffsetPx(Math.max(-140, Math.min(140, dx)));
+    setDragOffsetPx(Math.max(-180, Math.min(180, dx)));
   };
 
   const finishDrag = (e: React.PointerEvent<HTMLDivElement>, cancelled = false) => {
@@ -238,53 +220,9 @@ export default function HeroBanner() {
     }
   };
 
-  const slideContent = (
-    <>
-      {!imgLoaded && (imageUrl || mobileImageUrl) && (
-        <div className="absolute inset-0 bg-slate-200/80 pointer-events-none" />
-      )}
-      {imageUrl || mobileImageUrl ? (
-        <picture className="block w-full h-full pointer-events-none">
-          {mobileImageUrl && (
-            <source media="(max-width: 767px)" srcSet={mobileImageUrl} />
-          )}
-          <img
-            ref={imgRef}
-            src={imageUrl || mobileImageUrl}
-            alt="Promotional Banner"
-            width={1480}
-            height={390}
-            sizes="(max-width: 767px) 100vw, min(1480px, 100vw)"
-            draggable={false}
-            fetchPriority={current === 0 ? 'high' : 'auto'}
-            loading="eager"
-            decoding="async"
-            onLoad={() => setImgLoaded(true)}
-            onError={() => setImgLoaded(true)}
-            className={`relative z-10 w-full h-full object-cover pointer-events-none ${
-              hasSeparateMobile
-                ? 'object-center'
-                : 'object-[8%_center] sm:object-[15%_center] md:object-center'
-            } block select-none`}
-          />
-        </picture>
-      ) : (
-        <div className="w-full h-full bg-slate-100 flex items-center justify-center text-slate-400 text-xs sm:text-sm">
-          No banner image uploaded
-        </div>
-      )}
-    </>
-  );
-
-  const slideContainerStyle =
-    dragOffsetPx !== 0 ? { transform: `translate3d(${dragOffsetPx}px, 0, 0)` } : undefined;
-  const slideContainerClass = `relative block w-full h-[165px] sm:h-[215px] md:h-[260px] lg:h-[290px] xl:h-[345px] 2xl:h-[390px] overflow-hidden ${
-    isDragging ? '' : 'transition-transform duration-200 ease-out'
-  } ${targetLink && !isDragging ? 'cursor-pointer' : ''}`;
-
   return (
     <div className="max-w-[1480px] mx-auto px-3 sm:px-5 lg:px-6 mt-2 sm:mt-3.5 select-none">
-      {/* Outer Rounded Hero Banner Card - supports dedicated Desktop + Mobile artworks & touch/mouse swipe */}
+      {/* Outer Rounded Hero Banner Card - smooth GPU slide track with Desktop + Mobile artworks & swipe */}
       <div
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
@@ -294,28 +232,87 @@ export default function HeroBanner() {
           total > 1 ? (isDragging ? 'cursor-grabbing' : 'cursor-grab') : ''
         }`}
       >
-        {targetLink ? (
-          <a
-            href={targetLink}
-            target={targetLink.startsWith('http') ? '_blank' : undefined}
-            rel={targetLink.startsWith('http') ? 'noopener noreferrer' : undefined}
-            draggable={false}
-            onClick={(e) => {
-              if (suppressNextClickRef.current) {
-                e.preventDefault();
-                suppressNextClickRef.current = false;
-              }
+        <div className="relative w-full h-[165px] sm:h-[215px] md:h-[260px] lg:h-[290px] xl:h-[345px] 2xl:h-[390px] overflow-hidden">
+          <div
+            style={{
+              transform: `translate3d(calc(-${current * 100}% + ${dragOffsetPx}px), 0, 0)`,
             }}
-            style={slideContainerStyle}
-            className={slideContainerClass}
+            className={`flex w-full h-full will-change-transform ${
+              isDragging
+                ? ''
+                : 'transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none'
+            }`}
           >
-            {slideContent}
-          </a>
-        ) : (
-          <div style={slideContainerStyle} className={slideContainerClass}>
-            {slideContent}
+            {banners.map((banner, idx) => {
+              const imageUrl = resolveBannerUrl(banner.image_path);
+              const mobileImageUrl = resolveBannerUrl(banner.mobile_image_path);
+              const hasSeparateMobile = Boolean(mobileImageUrl);
+              const targetLink = banner.target_url ? sanitizeHref(banner.target_url, '') : '';
+              const isNearActive =
+                idx === 0 ||
+                idx === current ||
+                idx === (current + 1) % total ||
+                idx === (current - 1 + total) % total;
+
+              const slideInner =
+                imageUrl || mobileImageUrl ? (
+                  <picture className="block w-full h-full pointer-events-none">
+                    {mobileImageUrl && (
+                      <source media="(max-width: 767px)" srcSet={mobileImageUrl} />
+                    )}
+                    <img
+                      src={imageUrl || mobileImageUrl}
+                      alt={`Promotional Banner ${idx + 1}`}
+                      width={1480}
+                      height={390}
+                      sizes="(max-width: 767px) 100vw, min(1480px, 100vw)"
+                      draggable={false}
+                      fetchPriority={idx === 0 ? 'high' : 'low'}
+                      loading={isNearActive ? 'eager' : 'lazy'}
+                      decoding="async"
+                      className={`w-full h-full object-cover pointer-events-none ${
+                        hasSeparateMobile
+                          ? 'object-center'
+                          : 'object-[8%_center] sm:object-[15%_center] md:object-center'
+                      } block select-none`}
+                    />
+                  </picture>
+                ) : (
+                  <div className="w-full h-full bg-slate-100 flex items-center justify-center text-slate-400 text-xs sm:text-sm">
+                    No banner image uploaded
+                  </div>
+                );
+
+              return targetLink ? (
+                <a
+                  key={banner.id}
+                  href={targetLink}
+                  target={targetLink.startsWith('http') ? '_blank' : undefined}
+                  rel={targetLink.startsWith('http') ? 'noopener noreferrer' : undefined}
+                  draggable={false}
+                  onClick={(e) => {
+                    if (suppressNextClickRef.current) {
+                      e.preventDefault();
+                      suppressNextClickRef.current = false;
+                    }
+                  }}
+                  className={`relative block w-full h-full shrink-0 overflow-hidden ${
+                    !isDragging ? 'cursor-pointer' : ''
+                  }`}
+                >
+                  {slideInner}
+                </a>
+              ) : (
+                <div
+                  key={banner.id}
+                  className="relative block w-full h-full shrink-0 overflow-hidden"
+                >
+                  {slideInner}
+                </div>
+              );
+            })}
           </div>
-        )}
+        </div>
 
         {/* Left Circular Navigation Arrow (only if > 1 slide) */}
         {total > 1 && (
