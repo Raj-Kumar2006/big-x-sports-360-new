@@ -960,8 +960,6 @@ function renderRichText(content: string | TextPart[]) {
         <a
           key={idx}
           href={part.href}
-          target={part.href.startsWith('http') ? '_blank' : undefined}
-          rel={part.href.startsWith('http') ? 'noopener noreferrer' : undefined}
           className="text-red-600 hover:text-red-700 font-bold hover:underline"
         >
           {part.text}

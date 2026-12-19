@@ -1,10 +1,12 @@
 import { lazy, Suspense } from 'react';
 import HeroBanner from '../components/home/HeroBanner';
 import LiveScores from '../components/home/LiveScores';
+import CricketNews from '../components/home/CricketNews';
 import PopularTournaments from '../components/home/PopularTournaments';
 import OtherSports from '../components/home/OtherSports';
 
 const LatestBlogs = lazy(() => import('../components/home/LatestBlogs'));
+const NewsPortalPromo = lazy(() => import('../components/home/NewsPortalPromo'));
 const LatestVideos = lazy(() => import('../components/home/LatestVideos'));
 const SocialNewsletter = lazy(() => import('../components/home/SocialNewsletter'));
 
@@ -21,10 +23,14 @@ export default function HomePage() {
     <div className="min-h-screen">
       <HeroBanner />
       <LiveScores />
+      <CricketNews />
       <PopularTournaments />
       <OtherSports />
       <Suspense fallback={<SectionPlaceholder height="h-72" />}>
         <LatestBlogs />
+      </Suspense>
+      <Suspense fallback={<SectionPlaceholder height="h-28" />}>
+        <NewsPortalPromo />
       </Suspense>
       <Suspense fallback={<SectionPlaceholder height="h-72" />}>
         <LatestVideos />

@@ -840,6 +840,32 @@ export async function getPublishedBlogs(): Promise<Blog[]> {
   );
 }
 
+export function isCricketRelatedBlog(blog: Pick<Blog, 'category' | 'title' | 'description'>): boolean {
+  const category = (blog.category || '').trim().toLowerCase();
+  const nonCricketPattern =
+    /\b(football|soccer|kabaddi|tennis|hockey|basketball|motorsport|formula\s*1|f1|badminton|chess|wrestling|boxing|ufc|mma|athletics|golf|esports|olympics)\b/i;
+
+  if (nonCricketPattern.test(category)) {
+    return false;
+  }
+
+  const explicitCricketCategoryPattern =
+    /\b(cricket|ipl|wpl|bbl|wbbl|psl|sa20|cpl|ilt20|bpl|lpl|mlc|team\s*india|india|match\s*analysis|icc|t20|odi|test|ashes|world\s*cup|champions\s*trophy|bgt|ranji|smat)\b/i;
+
+  if (explicitCricketCategoryPattern.test(category)) {
+    return true;
+  }
+
+  const content = `${blog.title || ''} ${blog.description || ''}`;
+  if (nonCricketPattern.test(content) && !/\bcricket\b/i.test(content)) {
+    return false;
+  }
+
+  return /\b(cricket|ipl|wpl|bbl|wbbl|psl|odi|t20i?|test\s*(?:match|series|championship)|wicket|wickets|innings|batter|batsman|bowler|batting|bowling|century|fifty|bcci|icc|world\s*cup|champions\s*trophy|ashes|ind\s*vs|stadium|pitch|squad|playing\s*xi|virat|kohli|rohit|dhoni|bumrah|gill|pant|hardik|surya)\b/i.test(
+    content
+  );
+}
+
 export async function getPublishedBlogsByCategory(category: string): Promise<Blog[]> {
   const all = await getPublishedBlogs();
   if (!category || category === 'all' || category === 'All Stories') return all;

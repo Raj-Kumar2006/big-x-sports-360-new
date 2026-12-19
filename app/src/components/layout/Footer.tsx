@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { openCookieSettings } from '../common/CookieConsentBanner';
+import SmartLink from '../common/SmartLink';
 
 function YoutubeIcon(props: React.SVGProps<SVGSVGElement>) {
   return (
@@ -87,6 +88,14 @@ export default function Footer() {
             <p className="text-[11px] text-slate-400 font-medium">
               New Delhi, India · Digital Sports Desk
             </p>
+
+            <SmartLink
+              href="https://news-bigxsports360.com/"
+              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-md bg-slate-900/80 hover:bg-red-600 border border-slate-700/80 hover:border-red-600 text-xs font-bold text-white transition-colors"
+            >
+              <span>Read Blogs on news-bigxsports360.com</span>
+              <span aria-hidden="true">→</span>
+            </SmartLink>
           </div>
 
           {/* Column 2: Policies & Legal */}
@@ -167,17 +176,15 @@ export default function Footer() {
               {socialLinks.map((social) => {
                 const Icon = social.icon;
                 return (
-                  <a
+                  <SmartLink
                     key={social.name}
                     href={social.href}
-                    target="_blank"
-                    rel="noopener noreferrer"
                     title={social.name}
                     aria-label={social.name}
                     className="w-9 h-9 rounded-lg border border-slate-700/80 hover:border-red-500/70 bg-slate-900/40 hover:bg-slate-800/80 text-slate-300 hover:text-white flex items-center justify-center transition-colors"
                   >
                     <Icon />
-                  </a>
+                  </SmartLink>
                 );
               })}
             </div>

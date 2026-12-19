@@ -29,7 +29,8 @@ import {
   getActiveVideos,
 } from '../../services/contentService';
 import TeamFlag from '../common/TeamFlag';
-import { sanitizeHref } from '../../lib/validation';
+import SmartLink from '../common/SmartLink';
+import { sanitizeHref, toInternalRoutePath } from '../../lib/validation';
 
 // Navigation Menu
 const navLinks = [
@@ -41,6 +42,7 @@ const navLinks = [
   { label: 'Rankings', href: '/rankings', icon: Award },
   { label: 'Teams', href: '/teams', icon: Flag },
   { label: 'Players', href: '/players', icon: Users },
+  { label: 'News', href: 'https://news-bigxsports360.com/', icon: Newspaper },
 ];
 
 export default function Header() {
@@ -250,11 +252,12 @@ export default function Header() {
 
   const navigateOrOpen = (rawHref: string) => {
     const href = sanitizeHref(rawHref, '');
-    if (!href) return;
-    if (/^https?:\/\//i.test(href)) {
-      window.open(href, '_blank', 'noopener,noreferrer');
-    } else if (href.startsWith('/')) {
-      navigate(href);
+    if (!href || href === '#') return;
+    const internalPath = toInternalRoutePath(href);
+    if (internalPath) {
+      navigate(internalPath);
+    } else if (/^https?:\/\//i.test(href)) {
+      window.location.assign(href);
     }
   };
 
@@ -505,11 +508,9 @@ export default function Header() {
             </span>
             <div className="space-y-1 mt-1">
               {filteredResults.blogs.map((b) => (
-                <a
+                <SmartLink
                   key={b.id}
-                  href={b.original_url || '#'}
-                  target="_blank"
-                  rel="noopener noreferrer"
+                  href={b.original_url}
                   onClick={() => setIsSearchOpen(false)}
                   className="p-2 rounded-md hover:bg-gray-100 group transition-all flex items-center justify-between gap-2 cursor-pointer"
                 >
@@ -522,7 +523,7 @@ export default function Header() {
                     </p>
                   </div>
                   <ArrowUpRight className="w-3.5 h-3.5 text-gray-400 group-hover:text-red-600 shrink-0" />
-                </a>
+                </SmartLink>
               ))}
             </div>
           </div>
@@ -536,11 +537,9 @@ export default function Header() {
             </span>
             <div className="space-y-1 mt-1">
               {filteredResults.videos.map((v) => (
-                <a
+                <SmartLink
                   key={v.id}
-                  href={v.youtube_url || '#'}
-                  target="_blank"
-                  rel="noopener noreferrer"
+                  href={v.youtube_url}
                   onClick={() => setIsSearchOpen(false)}
                   className="p-2 rounded-md hover:bg-gray-100 group transition-all flex items-center justify-between gap-2 cursor-pointer"
                 >
@@ -558,7 +557,7 @@ export default function Header() {
                     </div>
                   </div>
                   <ArrowUpRight className="w-3.5 h-3.5 text-gray-400 group-hover:text-red-600 shrink-0" />
-                </a>
+                </SmartLink>
               ))}
             </div>
           </div>
@@ -613,17 +612,20 @@ export default function Header() {
                     (location.pathname === '/' || location.pathname === '/sports/cricket');
                   const isActive = isCricket || location.pathname === link.href;
 
-                  return (
-                    <Link
-                      key={link.label}
-                      to={link.href}
-                      className={cn(
-                        'px-2.5 xl:px-3.5 py-1.5 text-xs xl:text-[13px] font-nav-menu transition-[background-color,color,box-shadow] duration-200 rounded-full flex items-center gap-1.5 whitespace-nowrap shrink-0',
-                        isActive
-                          ? 'bg-[#1e293b] text-white shadow-xs border border-slate-600/70 font-bold'
-                          : 'text-slate-300 hover:text-white hover:bg-slate-700/60 font-semibold'
-                      )}
-                    >
+                  const isExternal = /^https?:\/\//i.test(link.href);
+                  const navClassName = cn(
+                    'px-2.5 xl:px-3.5 py-1.5 text-xs xl:text-[13px] font-nav-menu transition-[background-color,color,box-shadow] duration-200 rounded-full flex items-center gap-1.5 whitespace-nowrap shrink-0',
+                    isActive
+                      ? 'bg-[#1e293b] text-white shadow-xs border border-slate-600/70 font-bold'
+                      : 'text-slate-300 hover:text-white hover:bg-slate-700/60 font-semibold'
+                  );
+
+                  return isExternal ? (
+                    <SmartLink key={link.label} href={link.href} className={navClassName}>
+                      <span>{link.label}</span>
+                    </SmartLink>
+                  ) : (
+                    <Link key={link.label} to={link.href} className={navClassName}>
                       {isActive && (
                         <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
                       )}
@@ -811,18 +813,15 @@ export default function Header() {
                     (location.pathname === '/' || location.pathname === '/sports/cricket');
                   const isActive = isCricket || location.pathname === link.href;
 
-                  return (
-                    <Link
-                      key={link.label}
-                      to={link.href}
-                      onClick={() => setIsMobileMenuOpen(false)}
-                      className={cn(
-                        'flex items-center justify-between px-3 py-2.5 rounded-lg transition-colors text-[13px] font-semibold group',
-                        isActive
-                          ? 'bg-red-600/12 text-white border-l-2 border-red-500 font-bold'
-                          : 'text-slate-300 hover:text-white hover:bg-slate-800/60'
-                      )}
-                    >
+                  const isExternal = /^https?:\/\//i.test(link.href);
+                  const drawerItemClass = cn(
+                    'flex items-center justify-between px-3 py-2.5 rounded-lg transition-colors text-[13px] font-semibold group',
+                    isActive
+                      ? 'bg-red-600/12 text-white border-l-2 border-red-500 font-bold'
+                      : 'text-slate-300 hover:text-white hover:bg-slate-800/60'
+                  );
+                  const drawerItemInner = (
+                    <>
                       <div className="flex items-center gap-3">
                         <Icon
                           className={cn(
@@ -838,6 +837,26 @@ export default function Header() {
                           isActive ? 'text-red-400' : 'text-slate-600 group-hover:text-slate-400'
                         )}
                       />
+                    </>
+                  );
+
+                  return isExternal ? (
+                    <SmartLink
+                      key={link.label}
+                      href={link.href}
+                      onClick={() => setIsMobileMenuOpen(false)}
+                      className={drawerItemClass}
+                    >
+                      {drawerItemInner}
+                    </SmartLink>
+                  ) : (
+                    <Link
+                      key={link.label}
+                      to={link.href}
+                      onClick={() => setIsMobileMenuOpen(false)}
+                      className={drawerItemClass}
+                    >
+                      {drawerItemInner}
                     </Link>
                   );
                 })}

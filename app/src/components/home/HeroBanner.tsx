@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { getActiveBanners, getPrimaryActiveBanner, getStorageUrl } from '../../services/contentService';
 import { sanitizeHref } from '../../lib/validation';
+import SmartLink from '../common/SmartLink';
 import type { Banner } from '../../types';
 
 const BANNERS_CACHE_KEY = 'bigx_banners_cache_v1';
@@ -284,11 +285,9 @@ export default function HeroBanner() {
                 );
 
               return targetLink ? (
-                <a
+                <SmartLink
                   key={banner.id}
                   href={targetLink}
-                  target={targetLink.startsWith('http') ? '_blank' : undefined}
-                  rel={targetLink.startsWith('http') ? 'noopener noreferrer' : undefined}
                   draggable={false}
                   onClick={(e) => {
                     if (suppressNextClickRef.current) {
@@ -301,7 +300,7 @@ export default function HeroBanner() {
                   }`}
                 >
                   {slideInner}
-                </a>
+                </SmartLink>
               ) : (
                 <div
                   key={banner.id}

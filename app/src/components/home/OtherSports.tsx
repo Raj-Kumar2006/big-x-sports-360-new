@@ -1,8 +1,8 @@
 import { useState, useRef, useMemo, useEffect, useCallback } from 'react';
 import { Flame, Compass } from 'lucide-react';
-import { Link } from 'react-router-dom';
 import CarouselControls, { useHorizontalOverflow } from '../common/CarouselControls';
-import { cn } from '../../lib/utils';
+import FilterTabsBar, { buildUniqueCategories } from '../common/FilterTabsBar';
+import SmartLink from '../common/SmartLink';
 import { getActiveOtherSports, getStorageUrl, peekContentCache } from '../../services/contentService';
 import { sanitizeHref } from '../../lib/validation';
 import type { OtherSport } from '../../types';
@@ -40,20 +40,13 @@ export default function OtherSports() {
     };
   }, [fetchSports]);
 
-  // Extract unique categories defined by admin (ignoring empty ones)
-  const customCategories = useMemo(() => {
-    const set = new Set<string>();
-    sports.forEach((s) => {
-      const cat = s.category?.trim();
-      if (cat) set.add(cat);
-    });
-    return Array.from(set);
-  }, [sports]);
-
+  // Extract unique categories defined by admin (case-insensitive dedup)
   const categories = useMemo(() => {
-    if (customCategories.length === 0) return ['All Sports'];
-    return ['All Sports', ...customCategories];
-  }, [customCategories]);
+    return buildUniqueCategories(
+      'All Sports',
+      sports.map((s) => s.category)
+    );
+  }, [sports]);
 
   const filteredSports = useMemo(() => {
     if (activeCategory === 'All Sports') return sports;
@@ -98,29 +91,12 @@ export default function OtherSports() {
             </p>
           </div>
 
-          {/* Filter Tabs (Only if admin defined custom categories) */}
-          {categories.length > 1 && (
-            <div className="inline-flex items-center gap-1 bg-gray-100/90 p-1 rounded-md border border-gray-200/80 overflow-x-auto scrollbar-hide self-start sm:self-auto max-w-full">
-              {categories.map((cat) => {
-                const isActive = activeCategory.toLowerCase() === cat.toLowerCase();
-                return (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => handleCategorySelect(cat)}
-                    className={cn(
-                      'px-2.5 sm:px-3 py-1 rounded-[4px] text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0',
-                      isActive
-                        ? 'bg-red-600 text-white shadow-xs'
-                        : 'text-gray-600 hover:text-gray-900 hover:bg-white/70'
-                    )}
-                  >
-                    {cat}
-                  </button>
-                );
-              })}
-            </div>
-          )}
+          {/* Filter Tabs (bounded width with horizontal scroll on overflow) */}
+          <FilterTabsBar
+            categories={categories}
+            activeCategory={activeCategory}
+            onSelect={handleCategorySelect}
+          />
         </div>
 
         {/* Sport Circles Carousel Track */}
@@ -155,12 +131,11 @@ export default function OtherSports() {
                   sport.redirect_url || `/sports/${sport.slug || ''}`,
                   '/sports/cricket'
                 );
-                const isExternal = /^https?:\/\//i.test(targetHref);
                 const itemClassName =
                   'flex-shrink-0 snap-start w-[96px] sm:w-[116px] md:w-[126px] flex flex-col items-center text-center group';
 
-                const itemInner = (
-                  <>
+                return (
+                  <SmartLink key={sport.id} href={targetHref} className={itemClassName}>
                     <div className="w-[84px] h-[84px] sm:w-[104px] sm:h-[104px] md:w-[114px] md:h-[114px] rounded-full overflow-hidden border-2 border-gray-200 group-hover:border-red-500 shadow-xs group-hover:shadow-md transition-[border-color,box-shadow] duration-200 bg-gray-100 flex items-center justify-center">
                       {showImage ? (
                         <img
@@ -182,23 +157,7 @@ export default function OtherSports() {
                     <h3 className="text-[13px] sm:text-sm font-bold text-gray-800 group-hover:text-red-600 transition-colors mt-2.5 leading-tight line-clamp-1 w-full">
                       {sport.name}
                     </h3>
-                  </>
-                );
-
-                return isExternal ? (
-                  <a
-                    key={sport.id}
-                    href={targetHref}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={itemClassName}
-                  >
-                    {itemInner}
-                  </a>
-                ) : (
-                  <Link key={sport.id} to={targetHref} className={itemClassName}>
-                    {itemInner}
-                  </Link>
+                  </SmartLink>
                 );
               })}
             </div>

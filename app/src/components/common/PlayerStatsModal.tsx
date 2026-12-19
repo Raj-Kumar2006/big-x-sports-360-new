@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Award, TrendingUp, Target, User, Calendar, ShieldAlert, ExternalLink } from 'lucide-react';
 import { getPlayerCareerStats, getPlayerProfile } from '../../services/cricketApi';
+import SmartLink from './SmartLink';
 import TeamFlag from './TeamFlag';
 import type { PlayerCareerData, PlayerCareerStatsFormat, PlayerProfileResponse } from '../../types';
 
@@ -181,24 +182,20 @@ export default function PlayerStatsModal({
                     </span>
                   )}
                   {player?.twitter_profile && (
-                    <a
+                    <SmartLink
                       href={player.twitter_profile}
-                      target="_blank"
-                      rel="noopener noreferrer"
                       className="inline-flex items-center gap-1 text-blue-600 hover:underline font-semibold"
                     >
                       X <ExternalLink className="w-2.5 h-2.5" />
-                    </a>
+                    </SmartLink>
                   )}
                   {player?.instagram_profile && (
-                    <a
+                    <SmartLink
                       href={player.instagram_profile}
-                      target="_blank"
-                      rel="noopener noreferrer"
                       className="inline-flex items-center gap-1 text-rose-600 hover:underline font-semibold"
                     >
                       Instagram <ExternalLink className="w-2.5 h-2.5" />
-                    </a>
+                    </SmartLink>
                   )}
                 </div>
               )}

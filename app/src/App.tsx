@@ -13,6 +13,7 @@ import RouteSeoManager from './components/common/RouteSeoManager';
 const AdminLayout = lazy(() => import('./components/layout/AdminLayout'));
 const MatchDetailPage = lazy(() => import('./pages/MatchDetailPage'));
 const SportsCategoryPage = lazy(() => import('./pages/SportsCategoryPage'));
+const NewsArchivePage = lazy(() => import('./pages/NewsArchivePage'));
 const CompetitionsPage = lazy(() => import('./pages/CompetitionsPage'));
 const TeamsPage = lazy(() => import('./pages/TeamsPage'));
 const PlayersPage = lazy(() => import('./pages/PlayersPage'));
@@ -55,6 +56,8 @@ export default function App() {
                 <Route path="/" element={<HomePage />} />
                 <Route path="/match/:matchId" element={<MatchDetailPage />} />
                 <Route path="/sports/:slug" element={<SportsCategoryPage />} />
+                <Route path="/cricket-news" element={<NewsArchivePage key="cricket" mode="cricket" />} />
+                <Route path="/news" element={<NewsArchivePage key="all" mode="all" />} />
                 <Route path="/series" element={<CompetitionsPage />} />
                 <Route path="/teams" element={<TeamsPage />} />
                 <Route path="/players" element={<PlayersPage />} />

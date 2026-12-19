@@ -1,9 +1,9 @@
 import { useState, useRef, useEffect, useMemo } from 'react';
-import { Link } from 'react-router-dom';
 import { getActiveTournaments, getStorageUrl, peekContentCache } from '../../services/contentService';
 import CarouselControls, { useHorizontalOverflow } from '../common/CarouselControls';
+import FilterTabsBar, { buildUniqueCategories } from '../common/FilterTabsBar';
+import SmartLink from '../common/SmartLink';
 import { sanitizeHref } from '../../lib/validation';
-import { cn } from '../../lib/utils';
 import type { Tournament } from '../../types';
 
 interface PopularCard {
@@ -75,15 +75,12 @@ export default function PopularTournaments() {
       .filter((card) => Boolean(card.image));
   }, [dbTournaments]);
 
-  // Derive unique categories dynamically
+  // Derive unique categories dynamically (case-insensitive dedup)
   const categories = useMemo(() => {
-    const set = new Set<string>();
-    allCards.forEach((c) => {
-      if (c.category?.trim()) {
-        set.add(c.category.trim());
-      }
-    });
-    return ['All', ...Array.from(set)];
+    return buildUniqueCategories(
+      'All',
+      allCards.map((c) => c.category)
+    );
   }, [allCards]);
 
   // Filter cards based on selected filter
@@ -120,35 +117,20 @@ export default function PopularTournaments() {
             </p>
           </div>
 
-          {/* Filter Tabs */}
+          {/* Filter Tabs (bounded width with horizontal scroll on overflow) */}
           {loading ? (
             <div className="inline-flex items-center gap-1 bg-gray-100/90 p-1 rounded-md border border-gray-200/80 self-start sm:self-auto max-w-full" aria-hidden="true">
               <span className="px-2.5 sm:px-3 py-1 rounded-[4px] text-[11px] font-bold bg-gray-200/90 text-transparent select-none">All</span>
               <span className="px-2.5 sm:px-3 py-1 rounded-[4px] text-[11px] font-bold bg-gray-200/70 text-transparent select-none">T20 Leagues</span>
               <span className="px-2.5 sm:px-3 py-1 rounded-[4px] text-[11px] font-bold bg-gray-200/70 text-transparent select-none">ICC Tournaments</span>
             </div>
-          ) : categories.length > 1 ? (
-            <div className="inline-flex items-center gap-1 bg-gray-100/90 p-1 rounded-md border border-gray-200/80 overflow-x-auto scrollbar-hide self-start sm:self-auto max-w-full">
-              {categories.map((cat) => {
-                const isActive = activeCategory.toLowerCase() === cat.toLowerCase();
-                return (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => handleCategoryChange(cat)}
-                    className={cn(
-                      'px-2.5 sm:px-3 py-1 rounded-[4px] text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0',
-                      isActive
-                        ? 'bg-red-600 text-white shadow-xs'
-                        : 'text-gray-600 hover:text-gray-900 hover:bg-white/70'
-                    )}
-                  >
-                    {cat}
-                  </button>
-                );
-              })}
-            </div>
-          ) : null}
+          ) : (
+            <FilterTabsBar
+              categories={categories}
+              activeCategory={activeCategory}
+              onSelect={handleCategoryChange}
+            />
+          )}
         </div>
 
         {/* Compact Horizontal Tournament Posters Carousel */}
@@ -179,48 +161,34 @@ export default function PopularTournaments() {
               className="flex items-center gap-2.5 sm:gap-3.5 overflow-x-auto scrollbar-hide py-1 px-0.5 scroll-smooth"
             >
               {filteredCards.map((card) => {
-                const isExternal = /^https?:\/\//i.test(card.url);
                 const cardClassName =
                   'flex-shrink-0 w-[170px] sm:w-[195px] md:w-[210px] aspect-[2.05/1] rounded-md overflow-hidden shadow-xs hover:shadow-md transition-shadow duration-200 border border-gray-200/90 bg-white group block relative';
-                const cardImg = (
-                  <img
-                    src={card.image}
-                    alt={card.title}
-                    width={210}
-                    height={102}
-                    className="w-full h-full object-cover"
-                    loading="lazy"
-                    decoding="async"
-                  />
-                );
 
-                return isExternal ? (
-                  <a
-                    key={card.id}
-                    href={card.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={cardClassName}
-                  >
-                    {cardImg}
-                  </a>
-                ) : (
-                  <Link key={card.id} to={card.url} className={cardClassName}>
-                    {cardImg}
-                  </Link>
+                return (
+                  <SmartLink key={card.id} href={card.url} className={cardClassName}>
+                    <img
+                      src={card.image}
+                      alt={card.title}
+                      width={210}
+                      height={102}
+                      className="w-full h-full object-cover"
+                      loading="lazy"
+                      decoding="async"
+                    />
+                  </SmartLink>
                 );
               })}
             </div>
           )}
         </div>
 
-        {/* Centered View All Action Button & Left/Right Scroll Arrows (only when overflowing) */}
+        {/* Left/Right Scroll Arrows (only when overflowing) */}
         <CarouselControls
           hasOverflow={hasOverflow}
           onPrev={() => scroll('left')}
           onNext={() => scroll('right')}
-          actionLabel="View All Tournaments"
-          actionTo="/sports/cricket"
+          prevLabel="Previous tournament"
+          nextLabel="Next tournament"
         />
       </div>
     </section>

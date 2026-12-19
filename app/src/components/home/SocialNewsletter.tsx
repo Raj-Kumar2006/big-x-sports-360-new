@@ -1,4 +1,5 @@
 import { ArrowUpRight } from 'lucide-react';
+import SmartLink from '../common/SmartLink';
 
 function YoutubeIcon(props: React.SVGProps<SVGSVGElement>) {
   return (
@@ -84,11 +85,9 @@ export default function SocialNewsletter() {
             {socialPlatforms.map((item) => {
               const Icon = item.icon;
               return (
-                <a
+                <SmartLink
                   key={item.name}
                   href={item.href}
-                  target="_blank"
-                  rel="noopener noreferrer"
                   className="group flex items-center justify-between px-3 py-2.5 rounded-lg bg-white border border-gray-200 hover:border-gray-400 transition-colors"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
@@ -104,7 +103,7 @@ export default function SocialNewsletter() {
                   </div>
 
                   <ArrowUpRight className="w-3.5 h-3.5 text-gray-400 group-hover:text-gray-900 transition-colors shrink-0 ml-1.5" />
-                </a>
+                </SmartLink>
               );
             })}
           </div>

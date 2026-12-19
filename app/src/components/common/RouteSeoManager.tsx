@@ -81,6 +81,16 @@ const ROUTE_META: Record<string, SeoMeta> = {
     title: 'Cricket Live Scores, Schedule & News — Big X Sports 360',
     description: 'Complete live cricket hub with scores, fixtures, rankings, and news on Big X Sports 360.',
   },
+  '/cricket-news': {
+    title: 'Cricket News, IPL Stories & Match Analysis — Big X Sports 360',
+    description:
+      'Latest cricket news, IPL updates, international series coverage, and breaking cricket stories on Big X Sports 360.',
+  },
+  '/news': {
+    title: 'Latest Sports Blogs & News — Big X Sports 360',
+    description:
+      'Read the latest sports articles, cricket match analysis, features, and breaking news across all sports on Big X Sports 360.',
+  },
   '/about-us': {
     title: 'About Us — Big X Sports 360',
     description: 'Learn about Big X Sports 360, an independent digital cricket and sports media platform.',

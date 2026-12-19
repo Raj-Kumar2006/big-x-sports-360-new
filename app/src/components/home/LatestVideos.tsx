@@ -1,9 +1,10 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { ExternalLink } from 'lucide-react';
 import CarouselControls, { useHorizontalOverflow } from '../common/CarouselControls';
+import FilterTabsBar, { buildUniqueCategories } from '../common/FilterTabsBar';
+import SmartLink from '../common/SmartLink';
 import YouTubePlayLogo from '../common/YouTubePlayLogo';
 import { getActiveVideos, peekContentCache } from '../../services/contentService';
-import { cn } from '../../lib/utils';
 import type { Video } from '../../types';
 
 export default function LatestVideos() {
@@ -38,20 +39,13 @@ export default function LatestVideos() {
     };
   }, [fetchVideos]);
 
-  // Dynamically extract categories from admin-created videos
-  const dynamicCategories = useMemo(() => {
-    const set = new Set<string>();
-    videos.forEach((v) => {
-      const cat = v.category?.trim();
-      if (cat) set.add(cat);
-    });
-    return Array.from(set);
-  }, [videos]);
-
+  // Dynamically extract unique categories from admin-created videos (case-insensitive dedup)
   const categories = useMemo(() => {
-    if (dynamicCategories.length === 0) return ['All Videos'];
-    return ['All Videos', ...dynamicCategories];
-  }, [dynamicCategories]);
+    return buildUniqueCategories(
+      'All Videos',
+      videos.map((v) => v.category)
+    );
+  }, [videos]);
 
   // Filter videos based on selected category
   const filteredVideos = useMemo(() => {
@@ -103,29 +97,12 @@ export default function LatestVideos() {
             </p>
           </div>
 
-          {/* Filter Tabs (Dynamically Managed from Admin) */}
-          {categories.length > 1 && (
-            <div className="inline-flex items-center gap-1 bg-gray-100/90 p-1 rounded-md border border-gray-200/80 overflow-x-auto scrollbar-hide self-start sm:self-auto max-w-full">
-              {categories.map((cat) => {
-                const isActive = activeCategory.toLowerCase() === cat.toLowerCase();
-                return (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => handleCategorySelect(cat)}
-                    className={cn(
-                      'px-2.5 sm:px-3 py-1 rounded-[4px] text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0',
-                      isActive
-                        ? 'bg-red-600 text-white shadow-xs'
-                        : 'text-gray-600 hover:text-gray-900 hover:bg-white/70'
-                    )}
-                  >
-                    {cat}
-                  </button>
-                );
-              })}
-            </div>
-          )}
+          {/* Filter Tabs (bounded width with horizontal scroll on overflow) */}
+          <FilterTabsBar
+            categories={categories}
+            activeCategory={activeCategory}
+            onSelect={handleCategorySelect}
+          />
         </div>
 
         {/* Video Cards Slider */}
@@ -248,15 +225,13 @@ export default function LatestVideos() {
                         <span>YouTube</span>
                       </div>
 
-                      <a
+                      <SmartLink
                         href={video.youtube_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
                         className="text-red-600 hover:text-red-700 font-bold inline-flex items-center gap-1 group/link"
                       >
                         <span>Watch</span>
                         <ExternalLink className="w-2.5 h-2.5 group-hover/link:translate-x-0.5" />
-                      </a>
+                      </SmartLink>
                     </div>
                   </div>
                 </div>

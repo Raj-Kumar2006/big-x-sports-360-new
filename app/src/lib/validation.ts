@@ -31,6 +31,28 @@ export function sanitizeHref(rawUrl?: string | null, fallback = '#'): string {
   return fallback;
 }
 
+/**
+ * Resolves relative routes (`/sports/ipl`) or same-origin absolute URLs
+ * into an app-relative path for React Router navigation; returns `null` for external origins.
+ */
+export function toInternalRoutePath(rawUrl?: string | null): string | null {
+  const safe = sanitizeHref(rawUrl, '');
+  if (!safe || safe === '#') return null;
+  if (safe.startsWith('/') && !safe.startsWith('//')) return safe;
+
+  if (typeof window !== 'undefined') {
+    try {
+      const parsed = new URL(safe);
+      if (parsed.origin === window.location.origin) {
+        return `${parsed.pathname}${parsed.search}${parsed.hash}` || '/';
+      }
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
 export function isValidRedirectOrHttpUrl(rawUrl?: string | null): boolean {
   const val = (rawUrl || '').trim();
   if (!val) return false;

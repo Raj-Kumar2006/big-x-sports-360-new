@@ -18,7 +18,7 @@ import {
 import MatchScoreCard from '../components/common/MatchScoreCard';
 import PageHeroHeader from '../components/common/PageHeroHeader';
 import YouTubePlayLogo from '../components/common/YouTubePlayLogo';
-import { sanitizeHref } from '../lib/validation';
+import SmartLink from '../components/common/SmartLink';
 import type { Blog, Video } from '../types';
 
 const CRICKET_MATCH_SLUGS = new Set(['cricket', 'ipl', 'international', 'bbl']);
@@ -381,11 +381,9 @@ export default function SportsCategoryPage() {
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-4">
               {blogs.map((blog) => (
-                <a
+                <SmartLink
                   key={blog.id}
-                  href={sanitizeHref(blog.original_url, '#')}
-                  target="_blank"
-                  rel="noopener noreferrer"
+                  href={blog.original_url}
                   className="group bg-white rounded-md shadow-2xs border border-gray-200/90 hover:border-red-300 overflow-hidden hover:shadow-md transition-[box-shadow,border-color] duration-200 flex flex-col justify-between"
                 >
                   <div>
@@ -396,7 +394,7 @@ export default function SportsCategoryPage() {
                           alt={blog.title}
                           loading="lazy"
                           decoding="async"
-                          className="w-full h-full object-cover"
+                          className="w-full h-full object-cover object-top"
                         />
                       ) : (
                         <div className="w-full h-full bg-gradient-to-br from-[#0f172a] via-[#1e293b] to-red-900 flex items-center justify-center">
@@ -426,7 +424,7 @@ export default function SportsCategoryPage() {
                     <span>Read Full Story</span>
                     <ExternalLink className="w-3.5 h-3.5" />
                   </div>
-                </a>
+                </SmartLink>
               ))}
             </div>
           </section>
@@ -473,7 +471,7 @@ export default function SportsCategoryPage() {
                             alt={video.title}
                             loading="lazy"
                             decoding="async"
-                            className="w-full h-full object-cover"
+                            className="w-full h-full object-cover object-top"
                           />
                           <div className="absolute inset-0 flex items-center justify-center bg-black/25 group-hover:bg-black/15 transition">
                             <YouTubePlayLogo className="w-10 h-7 drop-shadow-md" />

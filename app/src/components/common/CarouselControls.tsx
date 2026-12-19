@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode, type RefObject } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
+import SmartLink from './SmartLink';
 
 /**
  * Tracks whether a horizontal scroll container actually overflows its viewport width.
@@ -125,14 +126,9 @@ export default function CarouselControls({
       )}
 
       {actionLabel && actionHref && (
-        <a
-          href={actionHref}
-          target="_blank"
-          rel="noopener noreferrer"
-          className={ACTION_BTN_CLASS}
-        >
+        <SmartLink href={actionHref} className={ACTION_BTN_CLASS}>
           {actionInner}
-        </a>
+        </SmartLink>
       )}
 
       {hasOverflow && (
