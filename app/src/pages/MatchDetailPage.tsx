@@ -1302,9 +1302,9 @@ export default function MatchDetailPage() {
                 const remainingBalls = Math.max(0, 6 - legalBallsBowled);
 
                 return (
-                  <div className="px-3.5 sm:px-4 py-3 bg-gray-50/75 border-t border-gray-200/80 space-y-2.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2.5">
-                      <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 min-w-0">
+                  <div className="px-3 sm:px-4 py-3 bg-gray-50/75 border-t border-gray-200/80 space-y-2.5">
+                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-3">
+                      <div className="flex items-center justify-between sm:justify-start gap-2.5 sm:gap-3 min-w-0">
                         <div className="inline-flex items-center gap-1.5 shrink-0">
                           <span
                             className={`w-1.5 h-1.5 rounded-full ${
@@ -1316,7 +1316,7 @@ export default function MatchDetailPage() {
                           </span>
                         </div>
 
-                        <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide px-2 py-2 -my-2">
+                        <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide px-1.5 py-2 -my-2">
                           {currentOverBallsChrono.map((c, bIdx) => {
                             const isLatestBall = bIdx === currentOverBallsChrono.length - 1;
                             const { badgeLabel, stripClass, isWicket, isSix, isFour } =
@@ -1374,7 +1374,9 @@ export default function MatchDetailPage() {
                             </span>
                           ))}
                         </div>
+                      </div>
 
+                      <div className="flex items-center justify-between sm:justify-end gap-2.5 shrink-0">
                         <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white border border-gray-200 text-[11px] font-numeric shrink-0">
                           <span className="text-gray-500 font-semibold">This Over:</span>
                           <span className="font-extrabold text-gray-950">
@@ -1386,13 +1388,13 @@ export default function MatchDetailPage() {
                             </span>
                           )}
                         </div>
-                      </div>
 
-                      <span className="text-[10.5px] font-bold uppercase tracking-wider text-gray-500 font-numeric shrink-0">
-                        {remainingBalls === 0
-                          ? 'Over Complete'
-                          : `${remainingBalls} ${remainingBalls === 1 ? 'ball' : 'balls'} left`}
-                      </span>
+                        <span className="text-[10.5px] font-bold uppercase tracking-wider text-gray-500 font-numeric shrink-0">
+                          {remainingBalls === 0
+                            ? 'Over Complete'
+                            : `${remainingBalls} ${remainingBalls === 1 ? 'ball' : 'balls'} left`}
+                        </span>
+                      </div>
                     </div>
 
                     {latestComm?.commentary && (
