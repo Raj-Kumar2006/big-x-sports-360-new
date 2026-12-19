@@ -29,13 +29,14 @@ import {
   Clock,
   ArrowLeft,
   ArrowRight,
-  ArrowUpRight,
   Lock,
   Mail,
   RotateCcw,
   ClipboardPaste,
+  Check,
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
+import AdminMascotPets, { type MascotMood } from '../../components/admin/AdminMascotPets';
 
 type LoginStep = 'code' | 'credentials' | 'login-otp' | 'reset-request' | 'reset-verify';
 
@@ -196,15 +197,15 @@ function SequentialCodeInput({
               onPaste={(e) => handlePaste(index, e)}
               disabled={isLocked}
               className={cn(
-                'h-[52px] w-full rounded-xl border text-center font-mono text-lg font-bold outline-none transition-all duration-200 ease-out backdrop-blur-sm',
+                'h-[52px] w-full rounded-xl border text-center font-mono text-lg font-semibold outline-none transition-all duration-150',
                 digit && 'animate-digit-pop',
                 hasError
-                  ? 'border-rose-500/80 bg-rose-950/35 text-rose-300'
+                  ? 'border-red-400 bg-red-50/80 text-red-700 ring-[3px] ring-red-500/10'
                   : isCurrent
-                  ? 'scale-[1.03] border-[#e11d48] bg-white/[0.08] text-white shadow-[0_0_0_3px_rgba(225,29,72,0.2),0_10px_24px_-8px_rgba(225,29,72,0.4)]'
+                  ? 'border-zinc-950 bg-white text-zinc-950 ring-[3px] ring-zinc-950/8 shadow-2xs'
                   : digit
-                  ? 'border-white/30 bg-white/[0.09] text-white hover:border-white/45'
-                  : 'border-white/[0.08] bg-white/[0.02] text-slate-600 cursor-not-allowed'
+                  ? 'border-zinc-300 bg-white text-zinc-950 shadow-2xs'
+                  : 'border-zinc-200/90 bg-zinc-50/70 text-zinc-400 cursor-not-allowed'
               )}
             />
           </div>
@@ -215,14 +216,14 @@ function SequentialCodeInput({
 }
 
 function getPasswordStrength(pw: string): { label: string; score: number; color: string } {
-  if (!pw) return { label: '', score: 0, color: 'bg-white/10' };
+  if (!pw) return { label: '', score: 0, color: 'bg-zinc-200' };
   let score = 0;
   if (pw.length >= 8) score++;
   if (/[A-Z]/.test(pw) && /[a-z]/.test(pw)) score++;
   if (/\d/.test(pw) || /[^A-Za-z0-9]/.test(pw)) score++;
-  if (score <= 1) return { label: 'Weak', score: 1, color: 'bg-rose-500' };
-  if (score === 2) return { label: 'Fair', score: 2, color: 'bg-amber-400' };
-  return { label: 'Strong', score: 3, color: 'bg-emerald-400' };
+  if (score <= 1) return { label: 'Weak', score: 1, color: 'bg-red-500' };
+  if (score === 2) return { label: 'Fair', score: 2, color: 'bg-amber-500' };
+  return { label: 'Strong', score: 3, color: 'bg-emerald-600' };
 }
 
 export default function AdminLoginPage() {
@@ -256,6 +257,15 @@ export default function AdminLoginPage() {
   const [showNewPassword, setShowNewPassword] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
+  const [burstKey, setBurstKey] = useState(0);
+  const [happyFlash, setHappyFlash] = useState(false);
+  const [cursorSpot, setCursorSpot] = useState({ x: 50, y: 30, lx: 0, ly: 0, active: false });
+
+  const triggerHappyCelebration = () => {
+    setBurstKey((prev) => prev + 1);
+    setHappyFlash(true);
+    setTimeout(() => setHappyFlash(false), 1200);
+  };
 
   useEffect(() => {
     if (!loading && isAdmin) {
@@ -372,6 +382,7 @@ export default function AdminLoginPage() {
       if (res.maskedEmail) setMaskedAdminEmail(res.maskedEmail);
       resetLoginAttempts();
       setLockout(getLockoutStatus());
+      triggerHappyCelebration();
       setStep('credentials');
     } catch (err: unknown) {
       setCodeDigits([...EMPTY_SIX]);
@@ -411,6 +422,7 @@ export default function AdminLoginPage() {
       setResendCooldown(30);
       resetLoginAttempts();
       setLockout(getLockoutStatus());
+      triggerHappyCelebration();
       setStep('login-otp');
       toast.success(
         res.isDevTestMode ? 'Test OTP Generated' : 'OTP Sent',
@@ -469,8 +481,11 @@ export default function AdminLoginPage() {
 
       resetLoginAttempts();
       setDevTestOtp(null);
+      triggerHappyCelebration();
       toast.success('Signed In', 'Welcome back to BIG X SPORTS 360.');
-      navigate('/admin', { replace: true });
+      setTimeout(() => {
+        navigate('/admin', { replace: true });
+      }, 650);
     } catch (err: unknown) {
       setOtpDigits([...EMPTY_SIX]);
       handleAuthFailure(err, 'admin_otp', 'Incorrect OTP code.');
@@ -585,6 +600,7 @@ export default function AdminLoginPage() {
       setOtpDigits([...EMPTY_SIX]);
       setChallengeToken(null);
       setDevTestOtp(null);
+      triggerHappyCelebration();
       setStep('credentials');
       toast.success('Password Updated', 'Sign in now with your new password.');
     } catch (err: unknown) {
@@ -597,8 +613,8 @@ export default function AdminLoginPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#070b14]">
-        <Loader2 className="w-7 h-7 text-[#e11d48] animate-spin" />
+      <div className="min-h-screen flex items-center justify-center bg-white">
+        <Loader2 className="w-7 h-7 text-red-600 animate-spin" />
       </div>
     );
   }
@@ -617,809 +633,839 @@ export default function AdminLoginPage() {
       ? 'Step 03 · Email OTP'
       : 'Password Recovery';
 
-  const stepLabels = [
-    { id: 'code', short: 'Passcode' },
-    { id: 'credentials', short: 'Sign In' },
-    { id: 'login-otp', short: 'Verify OTP' },
+  const primaryBtnClass =
+    'btn-shimmer group w-full h-11 rounded-xl bg-zinc-950 hover:bg-zinc-800 active:scale-[0.99] disabled:bg-zinc-100 disabled:hover:bg-zinc-100 disabled:border disabled:border-zinc-200/80 disabled:text-zinc-400 disabled:shadow-none disabled:cursor-not-allowed text-white text-[13.5px] font-semibold tracking-[-0.01em] transition-all flex items-center justify-center gap-2 cursor-pointer shadow-[0_1px_2px_rgba(0,0,0,0.08)]';
+
+  const inputBaseClass =
+    'w-full h-11 rounded-xl border border-zinc-200/90 bg-zinc-50/60 hover:border-zinc-300 focus:bg-white focus:border-zinc-950 focus:ring-[3px] focus:ring-zinc-950/8 text-sm font-medium text-zinc-950 placeholder-zinc-400 outline-none transition-all';
+
+  const stepMeta = [
+    { id: 'code', label: 'Passcode' },
+    { id: 'credentials', label: 'Password' },
+    { id: 'login-otp', label: 'Verify OTP' },
   ] as const;
 
+  // Live mascot mood & horizontal eye-tracking synced to current login step
+  const codeCount = codeDigits.filter(Boolean).length;
+  const otpCount = otpDigits.filter(Boolean).length;
+
+  let mascotLookX = 0;
+  let mascotLookY = 0.25;
+  if (step === 'code' && codeCount > 0) {
+    mascotLookX = Math.min(0.85, (codeCount / 6) * 1.7 - 0.85);
+    mascotLookY = 0.9;
+  } else if ((step === 'login-otp' || step === 'reset-verify') && otpCount > 0) {
+    mascotLookX = Math.min(0.85, (otpCount / 6) * 1.7 - 0.85);
+    mascotLookY = 0.9;
+  } else if (step === 'credentials' && password.length > 0) {
+    mascotLookX = Math.min(0.75, (password.length / 16) * 1.5 - 0.75);
+    mascotLookY = 0.7;
+  } else if (cursorSpot.active) {
+    mascotLookX = cursorSpot.lx;
+    mascotLookY = cursorSpot.ly;
+  }
+
+  let mascotMood: MascotMood = 'idle';
+  let mascotStatus = 'Ready when you are!';
+  if (lockout.isLocked) {
+    mascotMood = 'locked';
+    mascotStatus = 'Locked — taking a short nap';
+  } else if (submitting) {
+    mascotMood = 'busy';
+    mascotStatus = 'Checking...';
+  } else if (happyFlash) {
+    mascotMood = 'happy';
+    mascotStatus =
+      step === 'credentials'
+        ? 'Yay! Passcode correct!'
+        : step === 'login-otp'
+        ? 'Awesome! OTP sent!'
+        : 'Welcome back!';
+  } else if (error) {
+    mascotMood = 'error';
+    mascotStatus =
+      step === 'code'
+        ? 'Wrong passcode!'
+        : step === 'credentials'
+        ? 'Wrong password!'
+        : 'Incorrect code!';
+  } else if (step === 'code' && maskCode) {
+    mascotMood = 'covering';
+    mascotStatus = 'Not peeking!';
+  } else if (step === 'credentials' && password.length > 0) {
+    mascotMood = showPassword ? 'peeking' : 'covering';
+    mascotStatus = showPassword ? 'Just a quick peek...' : 'Eyes closed!';
+  } else if (step === 'reset-verify' && newPassword.length > 0) {
+    mascotMood = showNewPassword ? 'peeking' : 'covering';
+    mascotStatus = showNewPassword ? 'Keep it strong!' : 'Not looking!';
+  } else if (step === 'code' && codeCount > 0) {
+    mascotMood = 'typing';
+    mascotStatus = `${codeCount}/6 digits entered`;
+  } else if ((step === 'login-otp' || step === 'reset-verify') && otpCount > 0) {
+    mascotMood = 'typing';
+    mascotStatus = `${otpCount}/6 OTP entered`;
+  } else if (step === 'credentials') {
+    mascotStatus = 'Enter your password';
+  } else if (step === 'login-otp') {
+    mascotStatus = 'Check your inbox!';
+  } else if (step === 'reset-request') {
+    mascotStatus = 'We will send a code';
+  }
+
   return (
-    <div
-      className="relative min-h-screen w-full overflow-hidden flex flex-col justify-between text-white antialiased"
-      style={{
-        background:
-          'linear-gradient(152deg, #060913 0%, #0b1222 48%, #101b36 100%)',
-      }}
-    >
-      {/* Unified Animated Theme Glows Across Entire Screen */}
-      <div
-        aria-hidden="true"
-        className="animate-ambient-float pointer-events-none fixed -top-32 right-[-6%] h-[480px] w-[480px] rounded-full bg-[#2563eb]/20 blur-[140px]"
-      />
-      <div
-        aria-hidden="true"
-        className="animate-ambient-float pointer-events-none fixed -bottom-32 left-[-6%] h-[460px] w-[460px] rounded-full bg-[#e11d48]/20 blur-[140px]"
-        style={{ animationDelay: '-7s' }}
-      />
-
-      {/* Masked Architectural Dot-Grid Texture */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-0 opacity-25"
-        style={{
-          backgroundImage: 'radial-gradient(rgba(255,255,255,0.2) 1px, transparent 1px)',
-          backgroundSize: '28px 28px',
-          maskImage: 'radial-gradient(circle at 38% 50%, black 18%, transparent 76%)',
-          WebkitMaskImage: 'radial-gradient(circle at 38% 50%, black 18%, transparent 76%)',
-        }}
-      />
-
-      {/* Animated Precision Stadium Radar Rings */}
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 720 720"
-        fill="none"
-        className="pointer-events-none fixed left-[10%] -bottom-40 h-[650px] w-[650px] opacity-25"
-      >
-        <defs>
-          <linearGradient id="radarArc" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#e11d48" stopOpacity="0.6" />
-            <stop offset="50%" stopColor="#3b82f6" stopOpacity="0.25" />
-            <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
-          </linearGradient>
-        </defs>
-        <circle cx="360" cy="360" r="320" stroke="white" strokeOpacity="0.1" strokeWidth="1" />
-        <circle
-          cx="360"
-          cy="360"
-          r="255"
-          stroke="white"
-          strokeOpacity="0.18"
-          strokeWidth="1"
-          strokeDasharray="4 10"
-          className="animate-radar-cw"
+    <div className="min-h-screen w-full flex flex-col lg:flex-row bg-[#f4f5f7] text-zinc-950 antialiased">
+      {/* ================================================= */}
+      {/* LEFT: DESKTOP STADIUM PHOTOGRAPHY PANEL           */}
+      {/* ================================================= */}
+      <aside className="relative hidden lg:flex lg:w-[48%] xl:w-[50%] flex-col justify-between overflow-hidden bg-[#0b101b] p-10 xl:p-12 select-none">
+        <img
+          src="/admin-stadium.jpg"
+          alt="Cricket stadium floodlights at night"
+          className="animate-stadium-drift absolute inset-0 w-full h-full object-cover object-center"
         />
-        <circle
-          cx="360"
-          cy="360"
-          r="190"
-          stroke="url(#radarArc)"
-          strokeWidth="1.6"
-          className="animate-radar-ccw"
+        {/* Clean Editorial Scrim */}
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-gradient-to-b from-black/65 via-black/20 to-black/80"
         />
-        <circle cx="360" cy="360" r="120" stroke="white" strokeOpacity="0.12" strokeWidth="1" />
-        <line x1="360" y1="24" x2="360" y2="56" stroke="white" strokeOpacity="0.2" strokeWidth="1" />
-        <line x1="360" y1="664" x2="360" y2="696" stroke="white" strokeOpacity="0.2" strokeWidth="1" />
-        <line x1="24" y1="360" x2="56" y2="360" stroke="white" strokeOpacity="0.2" strokeWidth="1" />
-        <line x1="664" y1="360" x2="696" y2="360" stroke="white" strokeOpacity="0.2" strokeWidth="1" />
-      </svg>
 
-      {/* Top Navigation Header */}
-      <header className="animate-header-in relative z-10 w-full max-w-[1200px] mx-auto px-5 sm:px-8 pt-6 flex items-center justify-between">
-        <Link to="/" className="inline-block hover:opacity-90 transition-opacity">
-          <img
-            src="/logo.png"
-            alt="BIG X SPORTS 360"
-            className="h-9 sm:h-10 w-auto object-contain"
-          />
-        </Link>
-
-        <Link
-          to="/"
-          className="group inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-white/[0.05] hover:bg-white/[0.11] border border-white/[0.1] text-xs font-medium text-slate-200 transition-all backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
-        >
-          <ArrowLeft className="w-3.5 h-3.5 group-hover:-translate-x-0.5 transition-transform duration-200" />
-          Back to website
-        </Link>
-      </header>
-
-      {/* Main Unified Workspace */}
-      <main className="relative z-10 w-full max-w-[1120px] mx-auto px-5 sm:px-8 py-8 my-auto grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-center">
-        {/* ================================================= */}
-        {/* LEFT EDITORIAL SHOWCASE                           */}
-        {/* ================================================= */}
-        <div className="hidden lg:block lg:col-span-6 space-y-7 pr-4">
-          <div
-            className="animate-reveal-up inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded-full bg-white/[0.04] border border-white/[0.09] backdrop-blur-md text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-200 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
-            style={{ animationDelay: '60ms' }}
-          >
-            <span className="relative flex h-2 w-2">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#e11d48] opacity-75" />
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-[#e11d48]" />
-            </span>
-            BIG X SPORTS 360 &bull; ADMIN DESK
-          </div>
-
-          <h1
-            className="animate-reveal-up text-4xl xl:text-[52px] font-extrabold tracking-[-0.03em] leading-[1.06]"
-            style={{ animationDelay: '140ms' }}
-          >
-            <span className="text-white">Sports Media</span>
-            <br />
-            <span className="bg-gradient-to-b from-white via-slate-200 to-slate-400 bg-clip-text text-transparent">
-              Command Desk
-            </span>
-            <span className="text-[#e11d48]">.</span>
-          </h1>
-
-          <p
-            className="animate-reveal-up text-[15px] text-slate-300/90 leading-relaxed max-w-md border-l-2 border-[#e11d48]/70 pl-4"
-            style={{ animationDelay: '220ms' }}
-          >
-            Central publishing portal for BIG X SPORTS 360. Manage live cricket coverage, news stories, banners, and video playlists in real time.
-          </p>
-
-          <div
-            className="animate-reveal-up pt-2 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs font-medium text-slate-400 max-w-md"
-            style={{ animationDelay: '300ms' }}
-          >
-            <span className="inline-flex items-center gap-2">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#e11d48]" />
-              Live Cricket Feed
-            </span>
-            <span className="inline-flex items-center gap-2">
-              <span className="h-1.5 w-1.5 rounded-full bg-blue-400" />
-              Editorial Desk
-            </span>
-            <span className="inline-flex items-center gap-2">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-              Video Highlights
-            </span>
-          </div>
+        {/* Top Logo */}
+        <div className="relative z-10 flex items-center justify-between">
+          <Link to="/" className="inline-block hover:opacity-90 transition-opacity">
+            <img
+              src="/logo.png"
+              alt="BIG X SPORTS 360"
+              className="h-9 xl:h-10 w-auto object-contain"
+            />
+          </Link>
         </div>
 
-        {/* ================================================= */}
-        {/* RIGHT OPEN CARDLESS FORM COLUMN                   */}
-        {/* ================================================= */}
+        {/* Bottom Editorial Copy */}
+        <div className="relative z-10 max-w-md space-y-3 text-white">
+          <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-white/75">
+            Editorial &amp; Live Operations
+          </p>
+          <h1 className="text-2xl xl:text-[32px] font-bold tracking-tight leading-[1.18]">
+            Everything that powers BIG X SPORTS 360, managed from one place.
+          </h1>
+          <div className="pt-3 flex items-center gap-3 text-xs text-white/65 border-t border-white/15">
+            <span>bigxsports360.com</span>
+            <span aria-hidden="true">·</span>
+            <span>© 2026</span>
+          </div>
+        </div>
+      </aside>
+
+      {/* ================================================= */}
+      {/* MOBILE: TOP STADIUM PHOTO HEADER                  */}
+      {/* ================================================= */}
+      <div className="relative lg:hidden h-36 sm:h-44 w-full overflow-hidden bg-[#0b101b] shrink-0">
+        <img
+          src="/admin-stadium.jpg"
+          alt="Cricket stadium floodlights at night"
+          className="animate-stadium-drift absolute inset-0 w-full h-full object-cover object-center"
+        />
         <div
-          className="animate-reveal-up lg:col-span-6 w-full max-w-[400px] lg:max-w-none mx-auto lg:border-l lg:border-white/[0.08] lg:pl-14 xl:pl-16"
-          style={{ animationDelay: '180ms' }}
-        >
-          <div className={cn('w-full max-w-[380px]', isShaking && 'animate-shake')}>
-            {/* Clean Interactive Stepper */}
-            <div className="mb-7">
-              {isResetFlow ? (
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold uppercase tracking-[0.14em] text-rose-400">
-                    {stageLabel}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setError(null);
-                      setDevTestOtp(null);
-                      setOtpDigits([...EMPTY_SIX]);
-                      setStep('credentials');
-                    }}
-                    className="text-xs font-semibold text-slate-300 hover:text-white transition-colors cursor-pointer"
-                  >
-                    Back to sign in
-                  </button>
-                </div>
-              ) : (
-                <div className="space-y-2.5">
+          aria-hidden="true"
+          className="absolute inset-0 bg-gradient-to-b from-black/65 via-black/35 to-black/70"
+        />
+        <div className="relative z-10 h-full px-5 pt-5 pb-8 flex items-start justify-between">
+          <Link to="/" className="inline-block hover:opacity-90 transition-opacity">
+            <img
+              src="/logo.png"
+              alt="BIG X SPORTS 360"
+              className="h-8 w-auto object-contain"
+            />
+          </Link>
+          <Link
+            to="/"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-white/15 hover:bg-white/25 backdrop-blur-sm border border-white/20 text-xs font-semibold text-white transition-colors"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Website</span>
+          </Link>
+        </div>
+      </div>
+
+      {/* ================================================= */}
+      {/* RIGHT: CLEAN ALABASTER STUDIO + MASCOT PETS       */}
+      {/* ================================================= */}
+      <div
+        onMouseMove={(e) => {
+          const rect = e.currentTarget.getBoundingClientRect();
+          const nx = (e.clientX - rect.left) / Math.max(1, rect.width);
+          const ny = (e.clientY - rect.top) / Math.max(1, rect.height);
+          setCursorSpot({
+            x: nx * 100,
+            y: ny * 100,
+            lx: Math.max(-1, Math.min(1, (nx - 0.5) * 2.2)),
+            ly: Math.max(-1, Math.min(1, (ny - 0.34) * 2.4)),
+            active: true,
+          });
+        }}
+        onMouseLeave={() => setCursorSpot((prev) => ({ ...prev, active: false }))}
+        className="relative flex-1 flex flex-col justify-between bg-[#fafafa] rounded-t-2xl lg:rounded-none -mt-5 lg:mt-0 min-h-[calc(100vh-7.75rem)] lg:min-h-screen px-5 sm:px-8 lg:px-12 overflow-hidden"
+      >
+        {/* Desktop Top Bar */}
+        <header className="relative z-10 hidden lg:flex w-full pt-7 items-center justify-end">
+          <Link
+            to="/"
+            className="group inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-zinc-50 border border-zinc-200/80 text-xs font-medium text-zinc-600 hover:text-zinc-950 shadow-2xs transition-colors"
+          >
+            <ArrowLeft className="w-3.5 h-3.5 group-hover:-translate-x-0.5 transition-transform" />
+            <span>Back to website</span>
+          </Link>
+        </header>
+
+        {/* Centered Refined Card with Animated Mascot Trio */}
+        <main className="relative z-10 w-full max-w-[404px] mx-auto py-6 sm:py-8 my-auto">
+          <div className={cn('w-full', isShaking && 'animate-shake')}>
+            {/* Interactive Animated Mascot Trio */}
+            <AdminMascotPets
+              mood={mascotMood}
+              lookX={mascotLookX}
+              lookY={mascotLookY}
+              burstKey={burstKey}
+              statusText={mascotStatus}
+            />
+
+            {/* Crisp Minimal Elevated Card */}
+            <div
+              className={cn(
+                'relative z-10 rounded-2xl bg-white border overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.04),0_18px_42px_-18px_rgba(15,23,42,0.12)] transition-all duration-200',
+                happyFlash
+                  ? 'border-emerald-300 ring-[3px] ring-emerald-500/12'
+                  : error
+                  ? 'border-red-300 ring-[3px] ring-red-500/10'
+                  : 'border-zinc-200/85'
+              )}
+            >
+              {/* Clean Underline Step Tabs */}
+              <div className="px-6 sm:px-7 pt-5 border-b border-zinc-100">
+                {!isResetFlow ? (
                   <div className="grid grid-cols-3 gap-2">
-                    {stepOrder.map((id, idx) => (
-                      <div
-                        key={id}
-                        className={cn(
-                          'h-[3px] rounded-full transition-all duration-300',
-                          idx < activeStepIndex
-                            ? 'bg-emerald-400'
-                            : idx === activeStepIndex
-                            ? 'bg-[#e11d48]'
-                            : 'bg-white/[0.1]'
-                        )}
-                      />
-                    ))}
+                    {stepMeta.map((item, idx) => {
+                      const isDone = idx < activeStepIndex;
+                      const isActive = idx === activeStepIndex;
+                      return (
+                        <div
+                          key={item.id}
+                          className={cn(
+                            'pb-3 flex items-center justify-center gap-1.5 border-b-2 text-[11.5px] font-semibold tracking-tight transition-colors whitespace-nowrap',
+                            isActive
+                              ? 'border-red-600 text-zinc-950'
+                              : isDone
+                              ? 'border-emerald-500/60 text-emerald-700'
+                              : 'border-transparent text-zinc-400'
+                          )}
+                        >
+                          {isDone ? (
+                            <Check className="w-3.5 h-3.5 text-emerald-600 stroke-[2.5] shrink-0" />
+                          ) : (
+                            <span
+                              className={cn(
+                                'w-1.5 h-1.5 rounded-full shrink-0',
+                                isActive ? 'bg-red-600' : 'bg-zinc-300'
+                              )}
+                            />
+                          )}
+                          <span>{item.label}</span>
+                        </div>
+                      );
+                    })}
                   </div>
-                  <div className="grid grid-cols-3 gap-2 text-[11px] font-semibold tracking-wide">
-                    {stepLabels.map((item, idx) => (
-                      <span
-                        key={item.id}
-                        className={cn(
-                          'transition-colors',
-                          idx < activeStepIndex
-                            ? 'text-emerald-400'
-                            : idx === activeStepIndex
-                            ? 'text-white'
-                            : 'text-slate-500'
-                        )}
-                      >
-                        {item.short}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-
-              {/* Session Timeout Notice */}
-              {logoutNotice && (
-                <div className="mb-5 p-3 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-200 text-xs flex items-start gap-2.5">
-                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-400" />
-                  <span className="flex-1 leading-relaxed">{logoutNotice}</span>
-                  <button
-                    type="button"
-                    onClick={() => setLogoutNotice(null)}
-                    aria-label="Dismiss notice"
-                    className="text-amber-300 hover:text-white font-bold cursor-pointer"
-                  >
-                    ✕
-                  </button>
-                </div>
-              )}
-
-              {/* Lockout Banner */}
-              {lockout.isLocked && (
-                <div className="mb-5 p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-200 text-xs space-y-1.5">
-                  <div className="flex items-center justify-between font-semibold">
-                    <span>Login temporarily locked</span>
-                    <span className="inline-flex items-center gap-1 font-mono font-bold text-rose-300">
-                      <Clock className="w-3.5 h-3.5" />
-                      {formatSeconds(lockout.remainingSeconds)}
+                ) : (
+                  <div className="pb-3.5 flex items-center justify-between">
+                    <span className="text-[11.5px] font-semibold text-red-600">
+                      {stageLabel}
                     </span>
-                  </div>
-                  <p className="text-rose-200/80 leading-relaxed">
-                    Too many failed attempts. Wait until the timer ends to retry.
-                  </p>
-                </div>
-              )}
-
-              {/* Inline Error Banner */}
-              {error && (
-                <div className="mb-5 p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs flex items-start gap-2">
-                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-400" />
-                  <span className="leading-relaxed">{error}</span>
-                </div>
-              )}
-
-              {/* Animated Step Content */}
-              <div key={step} className="animate-step-in">
-                {/* ================================================= */}
-                {/* STEP 1: 6-DIGIT SECURITY PASSCODE                 */}
-                {/* ================================================= */}
-                {step === 'code' && (
-                  <div>
-                    <h2 className="text-2xl font-extrabold text-white tracking-tight">
-                      Unlock Admin Login
-                    </h2>
-                    <p className="mt-1.5 text-xs text-slate-400 leading-relaxed">
-                      Enter your 6-digit security passcode from left to right.
-                    </p>
-
-                    <form
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        handleVerifyAdminCode();
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setError(null);
+                        setDevTestOtp(null);
+                        setOtpDigits([...EMPTY_SIX]);
+                        setStep('credentials');
                       }}
-                      className="mt-6 space-y-5"
+                      className="text-xs font-medium text-zinc-500 hover:text-zinc-950 transition-colors cursor-pointer"
                     >
-                      <div>
-                        <div className="flex items-center justify-between mb-2">
-                          <span className="text-xs font-semibold text-slate-300">
-                            Security passcode
-                          </span>
-                          <div className="flex items-center gap-3">
-                            {codeDigits.some(Boolean) && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setCodeDigits([...EMPTY_SIX]);
-                                  setError(null);
-                                }}
-                                className="inline-flex items-center gap-1 text-xs font-medium text-slate-400 hover:text-white cursor-pointer"
-                              >
-                                <RotateCcw className="w-3 h-3" /> Clear
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => setMaskCode((prev) => !prev)}
-                              className="inline-flex items-center gap-1 text-xs font-medium text-slate-400 hover:text-white cursor-pointer"
-                            >
-                              {maskCode ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
-                              {maskCode ? 'Show' : 'Hide'}
-                            </button>
-                          </div>
-                        </div>
-
-                        <SequentialCodeInput
-                          digits={codeDigits}
-                          onChange={(next) => {
-                            setCodeDigits(next);
-                            setError(null);
-                          }}
-                          onComplete={(code) => handleVerifyAdminCode(code)}
-                          disabled={lockout.isLocked || submitting}
-                          masked={maskCode}
-                          hasError={Boolean(error)}
-                          labelPrefix="Security passcode"
-                          autoFocus
-                        />
-                      </div>
-
-                      <button
-                        type="submit"
-                        disabled={codeDigits.some((d) => !d) || lockout.isLocked || submitting}
-                        className="group w-full py-3 rounded-xl bg-gradient-to-b from-[#f43f5e] to-[#e11d48] hover:from-[#fb7185] hover:to-[#e11d48] active:scale-[0.99] disabled:from-[#e11d48]/35 disabled:to-[#be123c]/35 disabled:text-white/70 disabled:cursor-not-allowed text-white text-sm font-semibold transition-all flex items-center justify-center gap-2 cursor-pointer shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_10px_28px_-6px_rgba(225,29,72,0.48)] disabled:shadow-none"
-                      >
-                        {submitting ? (
-                          <>
-                            <Loader2 className="w-4 h-4 animate-spin" /> Verifying...
-                          </>
-                        ) : (
-                          <>
-                            Unlock Sign In
-                            <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
-                          </>
-                        )}
-                      </button>
-                    </form>
-                  </div>
-                )}
-
-                {/* ================================================= */}
-                {/* STEP 2: MASKED FIXED GMAIL + PASSWORD             */}
-                {/* ================================================= */}
-                {step === 'credentials' && (
-                  <div>
-                    <h2 className="text-2xl font-extrabold text-white tracking-tight">
-                      Sign in
-                    </h2>
-                    <p className="mt-1.5 text-xs text-slate-400 leading-relaxed">
-                      Confirm your password to receive a one-time login OTP.
-                    </p>
-
-                    <form onSubmit={handleSendLoginOtp} className="mt-6 space-y-4">
-                      <div>
-                        <label htmlFor="admin-email" className="block text-xs font-semibold text-slate-300 mb-1.5">
-                          Super admin account
-                        </label>
-                        <div className="relative">
-                          <Mail className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                          <input
-                            id="admin-email"
-                            type="text"
-                            value={maskedAdminEmail}
-                            readOnly
-                            tabIndex={-1}
-                            className="w-full h-11 pl-10 pr-10 rounded-xl border border-white/[0.08] bg-white/[0.04] text-sm font-medium text-slate-200 outline-none cursor-default select-none"
-                          />
-                          <Lock className="w-3.5 h-3.5 text-slate-500 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                        </div>
-                      </div>
-
-                      <div>
-                        <div className="flex items-center justify-between mb-1.5">
-                          <label htmlFor="admin-password" className="text-xs font-semibold text-slate-300">
-                            Password
-                          </label>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setError(null);
-                              setStep('reset-request');
-                            }}
-                            className="text-xs font-semibold text-rose-400 hover:text-rose-300 hover:underline underline-offset-4 cursor-pointer"
-                          >
-                            Forgot password?
-                          </button>
-                        </div>
-                        <div className="relative">
-                          <Lock className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                          <input
-                            id="admin-password"
-                            type={showPassword ? 'text' : 'password'}
-                            value={password}
-                            onChange={(e) => {
-                              setPassword(e.target.value);
-                              setError(null);
-                            }}
-                            required
-                            autoFocus
-                            disabled={submitting || lockout.isLocked}
-                            placeholder="Enter password"
-                            className="w-full h-11 pl-10 pr-10 rounded-xl border border-white/[0.12] bg-[#070b14]/80 focus:border-[#e11d48] focus:ring-[3px] focus:ring-[#e11d48]/20 text-sm font-medium text-white placeholder-slate-500 outline-none transition-all"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => setShowPassword((prev) => !prev)}
-                            aria-label={showPassword ? 'Hide password' : 'Show password'}
-                            className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-200 cursor-pointer p-0.5"
-                          >
-                            {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                          </button>
-                        </div>
-                      </div>
-
-                      <div className="space-y-2.5 pt-2">
-                        <button
-                          type="submit"
-                          disabled={submitting || lockout.isLocked || !password}
-                          className="group w-full py-3 rounded-xl bg-gradient-to-b from-[#f43f5e] to-[#e11d48] hover:from-[#fb7185] hover:to-[#e11d48] active:scale-[0.99] disabled:from-[#e11d48]/35 disabled:to-[#be123c]/35 disabled:text-white/70 disabled:cursor-not-allowed text-white text-sm font-semibold transition-all flex items-center justify-center gap-2 cursor-pointer shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_10px_28px_-6px_rgba(225,29,72,0.48)] disabled:shadow-none"
-                        >
-                          {submitting ? (
-                            <>
-                              <Loader2 className="w-4 h-4 animate-spin" /> Sending OTP...
-                            </>
-                          ) : (
-                            <>
-                              Continue with OTP
-                              <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
-                            </>
-                          )}
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setError(null);
-                            setCodeToken(null);
-                            setCodeDigits([...EMPTY_SIX]);
-                            setStep('code');
-                          }}
-                          className="w-full py-2.5 rounded-xl border border-white/[0.1] bg-white/[0.03] hover:bg-white/[0.07] text-slate-300 text-xs font-semibold transition-colors cursor-pointer"
-                        >
-                          Change passcode
-                        </button>
-                      </div>
-                    </form>
-                  </div>
-                )}
-
-                {/* ================================================= */}
-                {/* STEP 3: SEQUENTIAL LOGIN OTP                      */}
-                {/* ================================================= */}
-                {step === 'login-otp' && (
-                  <div>
-                    <h2 className="text-2xl font-extrabold text-white tracking-tight">
-                      Enter login OTP
-                    </h2>
-                    <p className="mt-1.5 text-xs text-slate-400 leading-relaxed">
-                      Enter the 6-digit login code sent to{' '}
-                      <span className="font-semibold text-slate-200">{maskedAdminEmail}</span>.
-                    </p>
-
-                    {devTestOtp && (
-                      <div className="mt-4 px-3.5 py-2.5 rounded-xl bg-white/[0.05] border border-white/10 flex items-center justify-between text-xs">
-                        <span className="text-slate-300">
-                          Test OTP: <strong className="font-mono text-white">{devTestOtp}</strong>
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setOtpDigits(devTestOtp.split(''));
-                            handleVerifyLoginOtp(devTestOtp);
-                          }}
-                          className="font-semibold text-rose-400 hover:text-rose-300 hover:underline cursor-pointer"
-                        >
-                          Fill &amp; Verify
-                        </button>
-                      </div>
-                    )}
-
-                    <form
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        handleVerifyLoginOtp();
-                      }}
-                      className="mt-6 space-y-5"
-                    >
-                      <div>
-                        <div className="flex items-center justify-between mb-2">
-                          <span className="text-xs font-semibold text-slate-300">6-digit login OTP</span>
-                          <div className="flex items-center gap-3">
-                            <button
-                              type="button"
-                              onClick={async () => {
-                                try {
-                                  const text = (await navigator.clipboard.readText()).replace(/\D/g, '').slice(0, 6);
-                                  if (text.length === 6) {
-                                    setOtpDigits(text.split(''));
-                                    setError(null);
-                                    handleVerifyLoginOtp(text);
-                                  } else if (text.length > 0) {
-                                    const next = [...EMPTY_SIX];
-                                    text.split('').forEach((c, i) => { next[i] = c; });
-                                    setOtpDigits(next);
-                                    setError(null);
-                                  } else {
-                                    triggerError('No 6-digit OTP found in clipboard.');
-                                  }
-                                } catch {
-                                  triggerError('Clipboard access blocked. Paste directly into the first box.');
-                                }
-                              }}
-                              disabled={submitting || lockout.isLocked}
-                              className="inline-flex items-center gap-1 text-xs font-medium text-rose-400 hover:text-rose-300 disabled:opacity-50 cursor-pointer"
-                            >
-                              <ClipboardPaste className="w-3 h-3" /> Paste
-                            </button>
-                            {otpDigits.some(Boolean) && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setOtpDigits([...EMPTY_SIX]);
-                                  setError(null);
-                                }}
-                                className="inline-flex items-center gap-1 text-xs font-medium text-slate-400 hover:text-white cursor-pointer"
-                              >
-                                <RotateCcw className="w-3 h-3" /> Clear
-                              </button>
-                            )}
-                          </div>
-                        </div>
-
-                        <SequentialCodeInput
-                          digits={otpDigits}
-                          onChange={(next) => {
-                            setOtpDigits(next);
-                            setError(null);
-                          }}
-                          onComplete={(code) => handleVerifyLoginOtp(code)}
-                          disabled={submitting || lockout.isLocked}
-                          hasError={Boolean(error)}
-                          labelPrefix="Login OTP"
-                          autoFocus
-                        />
-                      </div>
-
-                      <div className="space-y-2.5">
-                        <button
-                          type="submit"
-                          disabled={otpDigits.some((d) => !d) || submitting || lockout.isLocked}
-                            className="group w-full py-3 rounded-xl bg-gradient-to-b from-[#f43f5e] to-[#e11d48] hover:from-[#fb7185] hover:to-[#e11d48] active:scale-[0.99] disabled:from-[#e11d48]/35 disabled:to-[#be123c]/35 disabled:text-white/70 disabled:cursor-not-allowed text-white text-sm font-semibold transition-all flex items-center justify-center gap-2 cursor-pointer shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_10px_28px_-6px_rgba(225,29,72,0.48)] disabled:shadow-none"
-                        >
-                          {submitting ? (
-                            <>
-                              <Loader2 className="w-4 h-4 animate-spin" /> Signing In...
-                            </>
-                          ) : (
-                            <>
-                              Verify &amp; Sign In
-                              <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
-                            </>
-                          )}
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={handleResendLoginOtp}
-                          disabled={resendCooldown > 0 || submitting}
-                          className="w-full py-2.5 rounded-xl border border-white/[0.1] bg-white/[0.03] hover:bg-white/[0.07] disabled:opacity-50 disabled:cursor-not-allowed text-slate-300 text-xs font-semibold transition-colors cursor-pointer"
-                        >
-                          {resendCooldown > 0 ? `Resend OTP in ${resendCooldown}s` : 'Resend OTP'}
-                        </button>
-                      </div>
-
-                      <div className="text-center pt-1">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setError(null);
-                            setDevTestOtp(null);
-                            setOtpDigits([...EMPTY_SIX]);
-                            setStep('credentials');
-                          }}
-                          className="text-xs font-medium text-slate-400 hover:text-white cursor-pointer"
-                        >
-                          ← Back to password
-                        </button>
-                      </div>
-                    </form>
-                  </div>
-                )}
-
-                {/* ================================================= */}
-                {/* STEP 4A: REQUEST PASSWORD RESET OTP               */}
-                {/* ================================================= */}
-                {step === 'reset-request' && (
-                  <div>
-                    <h2 className="text-2xl font-extrabold text-white tracking-tight">
-                      Reset password
-                    </h2>
-                    <p className="mt-1.5 text-xs text-slate-400 leading-relaxed">
-                      We will send a 6-digit recovery OTP to your masked super admin account.
-                    </p>
-
-                    <form onSubmit={handleSendResetOtp} className="mt-6 space-y-5">
-                      <div>
-                        <label htmlFor="reset-admin-email" className="block text-xs font-semibold text-slate-300 mb-1.5">
-                          Super admin account
-                        </label>
-                        <div className="relative">
-                          <Mail className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                          <input
-                            id="reset-admin-email"
-                            type="text"
-                            value={maskedAdminEmail}
-                            readOnly
-                            tabIndex={-1}
-                            className="w-full h-11 pl-10 pr-10 rounded-xl border border-white/[0.08] bg-white/[0.04] text-sm font-medium text-slate-200 outline-none cursor-default select-none"
-                          />
-                          <Lock className="w-3.5 h-3.5 text-slate-500 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                        </div>
-                      </div>
-
-                      <button
-                        type="submit"
-                        disabled={submitting || lockout.isLocked}
-                          className="group w-full py-3 rounded-xl bg-gradient-to-b from-[#f43f5e] to-[#e11d48] hover:from-[#fb7185] hover:to-[#e11d48] active:scale-[0.99] disabled:from-[#e11d48]/35 disabled:to-[#be123c]/35 disabled:text-white/70 disabled:cursor-not-allowed text-white text-sm font-semibold transition-all flex items-center justify-center gap-2 cursor-pointer shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_10px_28px_-6px_rgba(225,29,72,0.48)] disabled:shadow-none"
-                      >
-                        {submitting ? (
-                          <>
-                            <Loader2 className="w-4 h-4 animate-spin" /> Sending Reset OTP...
-                          </>
-                        ) : (
-                          <>
-                            Send Reset OTP
-                            <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
-                          </>
-                        )}
-                      </button>
-                    </form>
-                  </div>
-                )}
-
-                {/* ================================================= */}
-                {/* STEP 4B: SEQUENTIAL RESET OTP + NEW PASSWORD      */}
-                {/* ================================================= */}
-                {step === 'reset-verify' && (
-                  <div>
-                    <h2 className="text-2xl font-extrabold text-white tracking-tight">
-                      Set new password
-                    </h2>
-                    <p className="mt-1.5 text-xs text-slate-400 leading-relaxed">
-                      Enter the OTP sent to{' '}
-                      <span className="font-semibold text-slate-200">{maskedAdminEmail}</span> and choose a new password.
-                    </p>
-
-                    {devTestOtp && (
-                      <div className="mt-4 px-3.5 py-2.5 rounded-xl bg-white/[0.05] border border-white/10 flex items-center justify-between text-xs">
-                        <span className="text-slate-300">
-                          Test OTP: <strong className="font-mono text-white">{devTestOtp}</strong>
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setOtpDigits(devTestOtp.split(''))}
-                          className="font-semibold text-rose-400 hover:text-rose-300 hover:underline cursor-pointer"
-                        >
-                          Auto-fill OTP
-                        </button>
-                      </div>
-                    )}
-
-                    <form onSubmit={handleConfirmResetPassword} className="mt-5 space-y-4">
-                      <div>
-                        <div className="flex items-center justify-between mb-2">
-                          <span className="text-xs font-semibold text-slate-300">6-digit reset OTP</span>
-                          <button
-                            type="button"
-                            onClick={() => handleSendResetOtp()}
-                            disabled={resendCooldown > 0 || submitting}
-                            className="text-xs font-medium text-rose-400 hover:underline disabled:opacity-50 cursor-pointer"
-                          >
-                            {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : 'Resend OTP'}
-                          </button>
-                        </div>
-
-                        <SequentialCodeInput
-                          digits={otpDigits}
-                          onChange={(next) => {
-                            setOtpDigits(next);
-                            setError(null);
-                          }}
-                          disabled={submitting}
-                          hasError={Boolean(error)}
-                          labelPrefix="Reset OTP"
-                          autoFocus
-                        />
-                      </div>
-
-                      <div>
-                        <div className="flex items-center justify-between mb-1.5">
-                          <label className="text-xs font-semibold text-slate-300">
-                            New password
-                          </label>
-                          {strength.label && (
-                            <span className="text-[11px] font-semibold text-slate-400">
-                              {strength.label}
-                            </span>
-                          )}
-                        </div>
-                        <div className="relative">
-                          <Lock className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                          <input
-                            type={showNewPassword ? 'text' : 'password'}
-                            value={newPassword}
-                            onChange={(e) => {
-                              setNewPassword(e.target.value);
-                              setError(null);
-                            }}
-                            required
-                            minLength={8}
-                            disabled={submitting}
-                            placeholder="Minimum 8 characters"
-                            className="w-full h-11 pl-10 pr-10 rounded-xl border border-white/[0.12] bg-[#070b14]/80 focus:border-[#e11d48] focus:ring-[3px] focus:ring-[#e11d48]/20 text-sm font-medium text-white placeholder-slate-500 outline-none transition-all"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => setShowNewPassword((prev) => !prev)}
-                            aria-label={showNewPassword ? 'Hide password' : 'Show password'}
-                            className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-200 cursor-pointer p-0.5"
-                          >
-                            {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                          </button>
-                        </div>
-                        {newPassword && (
-                          <div className="mt-2 grid grid-cols-3 gap-1">
-                            {[1, 2, 3].map((bar) => (
-                              <span
-                                key={bar}
-                                className={cn(
-                                  'h-1 rounded-full transition-colors',
-                                  bar <= strength.score ? strength.color : 'bg-white/10'
-                                )}
-                              />
-                            ))}
-                          </div>
-                        )}
-                      </div>
-
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                          Confirm password
-                        </label>
-                        <div className="relative">
-                          <Lock className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                          <input
-                            type={showNewPassword ? 'text' : 'password'}
-                            value={confirmPassword}
-                            onChange={(e) => {
-                              setConfirmPassword(e.target.value);
-                              setError(null);
-                            }}
-                            required
-                            minLength={8}
-                            disabled={submitting}
-                            placeholder="Re-enter new password"
-                            className="w-full h-11 pl-10 pr-3.5 rounded-xl border border-white/[0.12] bg-[#070b14]/80 focus:border-[#e11d48] focus:ring-[3px] focus:ring-[#e11d48]/20 text-sm font-medium text-white placeholder-slate-500 outline-none transition-all"
-                          />
-                        </div>
-                      </div>
-
-                      <button
-                        type="submit"
-                        disabled={submitting || otpDigits.some((d) => !d) || !newPassword || !confirmPassword}
-                        className="w-full py-3 rounded-xl bg-gradient-to-b from-[#f43f5e] to-[#e11d48] hover:from-[#fb7185] hover:to-[#e11d48] active:scale-[0.99] disabled:from-[#e11d48]/35 disabled:to-[#be123c]/35 disabled:text-white/70 disabled:cursor-not-allowed text-white text-sm font-semibold transition-all flex items-center justify-center gap-2 cursor-pointer shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_10px_28px_-6px_rgba(225,29,72,0.48)] disabled:shadow-none"
-                      >
-                        {submitting ? (
-                          <>
-                            <Loader2 className="w-4 h-4 animate-spin" /> Updating Password...
-                          </>
-                        ) : (
-                          'Update Password'
-                        )}
-                      </button>
-                    </form>
+                      ← Back to sign in
+                    </button>
                   </div>
                 )}
               </div>
-          </div>
-        </div>
-      </main>
 
-      {/* Subtle Bottom Footer */}
-      <footer className="relative z-10 w-full max-w-[1200px] mx-auto px-5 sm:px-8 pb-6 flex items-center justify-between text-xs text-slate-400">
-        <span>© 2026 BIG X SPORTS 360. All rights reserved.</span>
-        <Link
-          to="/"
-          className="inline-flex items-center gap-1 text-slate-300 hover:text-white transition-colors"
-        >
-          bigxsports360.com <ArrowUpRight className="w-3.5 h-3.5" />
-        </Link>
-      </footer>
+              {/* Card Body */}
+              <div className="px-6 sm:px-7 py-6">
+                {/* Session Timeout Notice */}
+                {logoutNotice && (
+                  <div className="mb-4 p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-start gap-2">
+                    <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
+                    <span className="flex-1 leading-relaxed">{logoutNotice}</span>
+                    <button
+                      type="button"
+                      onClick={() => setLogoutNotice(null)}
+                      aria-label="Dismiss notice"
+                      className="text-amber-700 hover:text-amber-950 font-bold cursor-pointer"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                )}
+
+                {/* Lockout Banner */}
+                {lockout.isLocked && (
+                  <div className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-red-900 text-xs space-y-1">
+                    <div className="flex items-center justify-between font-bold">
+                      <span>Temporarily locked</span>
+                      <span className="inline-flex items-center gap-1 font-mono text-red-700">
+                        <Clock className="w-3.5 h-3.5" />
+                        {formatSeconds(lockout.remainingSeconds)}
+                      </span>
+                    </div>
+                    <p className="text-red-800/85 leading-relaxed">
+                      Too many failed attempts. Please wait until the timer expires.
+                    </p>
+                  </div>
+                )}
+
+                {/* Inline Error Banner */}
+                {error && (
+                  <div className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs flex items-start gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-600" />
+                    <span className="leading-relaxed">{error}</span>
+                  </div>
+                )}
+
+                {/* Animated Step Content */}
+                <div key={step} className="animate-step-in">
+              {/* ================================================= */}
+              {/* STEP 1: 6-DIGIT SECURITY PASSCODE                 */}
+              {/* ================================================= */}
+              {step === 'code' && (
+                <div>
+                  <h2 className="text-[22px] font-extrabold text-zinc-950 tracking-tight leading-tight">
+                    Enter your passcode
+                  </h2>
+                  <p className="mt-1 text-[13px] text-zinc-500">
+                    Type your 6-digit security code to unlock login.
+                  </p>
+
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      handleVerifyAdminCode();
+                    }}
+                    className="mt-5 space-y-5"
+                  >
+                    <div>
+                      <div className="flex items-center justify-between mb-2">
+                        <span className="text-xs font-semibold text-zinc-700">
+                          Security passcode
+                        </span>
+                        <div className="flex items-center gap-3">
+                          {codeDigits.some(Boolean) && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCodeDigits([...EMPTY_SIX]);
+                                setError(null);
+                              }}
+                              className="inline-flex items-center gap-1 text-xs font-medium text-zinc-500 hover:text-zinc-900 cursor-pointer"
+                            >
+                              <RotateCcw className="w-3 h-3" /> Clear
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => setMaskCode((prev) => !prev)}
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-zinc-600 hover:text-zinc-950 cursor-pointer"
+                          >
+                            {maskCode ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                            {maskCode ? 'Show' : 'Hide'}
+                          </button>
+                        </div>
+                      </div>
+
+                      <SequentialCodeInput
+                        digits={codeDigits}
+                        onChange={(next) => {
+                          setCodeDigits(next);
+                          setError(null);
+                        }}
+                        onComplete={(code) => handleVerifyAdminCode(code)}
+                        disabled={lockout.isLocked || submitting}
+                        masked={maskCode}
+                        hasError={Boolean(error)}
+                        labelPrefix="Security passcode"
+                        autoFocus
+                      />
+                    </div>
+
+                    <button
+                      type="submit"
+                      disabled={codeDigits.some((d) => !d) || lockout.isLocked || submitting}
+                      className={primaryBtnClass}
+                    >
+                      {submitting ? (
+                        <>
+                          <Loader2 className="w-4 h-4 animate-spin" /> Verifying...
+                        </>
+                      ) : (
+                        <>
+                          Continue
+                          <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
+                        </>
+                      )}
+                    </button>
+                  </form>
+                </div>
+              )}
+
+              {/* ================================================= */}
+              {/* STEP 2: ACCOUNT IDENTITY PILL + PASSWORD          */}
+              {/* ================================================= */}
+              {step === 'credentials' && (
+                <div>
+                  <h2 className="text-[22px] font-extrabold text-zinc-950 tracking-tight leading-tight">
+                    Sign in to Admin
+                  </h2>
+                  <p className="mt-1 text-[13px] text-zinc-500">
+                    Enter your password to receive your login OTP.
+                  </p>
+
+                  {/* Crisp Verified Account Identity Chip */}
+                  <div className="mt-4 p-2.5 rounded-xl bg-zinc-50 border border-zinc-200/90 flex items-center gap-2.5">
+                    <div className="w-9 h-9 rounded-full bg-zinc-950 text-white text-[11px] font-black tracking-tight flex items-center justify-center shrink-0">
+                      BX
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-zinc-900 truncate">
+                        {maskedAdminEmail}
+                      </p>
+                      <p className="text-[10.5px] font-medium text-emerald-700 inline-flex items-center gap-1">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                        Passcode verified
+                      </p>
+                    </div>
+                  </div>
+
+                  <form onSubmit={handleSendLoginOtp} className="mt-4 space-y-4">
+                    <div>
+                      <div className="flex items-center justify-between mb-1.5">
+                        <label htmlFor="admin-password" className="text-xs font-semibold text-zinc-700">
+                          Password
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setError(null);
+                            setStep('reset-request');
+                          }}
+                          className="text-xs font-semibold text-red-600 hover:text-red-700 hover:underline underline-offset-4 cursor-pointer"
+                        >
+                          Forgot password?
+                        </button>
+                      </div>
+                      <div className="relative">
+                        <Lock className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          id="admin-password"
+                          type={showPassword ? 'text' : 'password'}
+                          value={password}
+                          onChange={(e) => {
+                            setPassword(e.target.value);
+                            setError(null);
+                          }}
+                          required
+                          autoFocus
+                          disabled={submitting || lockout.isLocked}
+                          placeholder="Enter password"
+                          className={cn(inputBaseClass, 'pl-10 pr-10')}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowPassword((prev) => !prev)}
+                          aria-label={showPassword ? 'Hide password' : 'Show password'}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-800 cursor-pointer p-0.5"
+                        >
+                          {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                      </div>
+                    </div>
+
+                    <button
+                      type="submit"
+                      disabled={submitting || lockout.isLocked || !password}
+                      className={primaryBtnClass}
+                    >
+                      {submitting ? (
+                        <>
+                          <Loader2 className="w-4 h-4 animate-spin" /> Sending OTP...
+                        </>
+                      ) : (
+                        <>
+                          Continue with OTP
+                          <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
+                        </>
+                      )}
+                    </button>
+                  </form>
+                </div>
+              )}
+
+              {/* ================================================= */}
+              {/* STEP 3: SEQUENTIAL LOGIN OTP                      */}
+              {/* ================================================= */}
+              {step === 'login-otp' && (
+                <div>
+                  <h2 className="text-[22px] font-extrabold text-zinc-950 tracking-tight leading-tight">
+                    Verify email OTP
+                  </h2>
+                  <p className="mt-1 text-[13px] text-zinc-500">
+                    Code sent to{' '}
+                    <span className="font-semibold text-zinc-900">{maskedAdminEmail}</span>
+                  </p>
+
+                  {devTestOtp && (
+                    <div className="mt-3.5 px-3 py-2 rounded-lg bg-zinc-50 border border-zinc-200 flex items-center justify-between text-xs">
+                      <span className="text-zinc-600">
+                        Test OTP: <strong className="font-mono text-zinc-950">{devTestOtp}</strong>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOtpDigits(devTestOtp.split(''));
+                          handleVerifyLoginOtp(devTestOtp);
+                        }}
+                        className="font-semibold text-red-600 hover:text-red-700 hover:underline cursor-pointer"
+                      >
+                        Fill &amp; Verify
+                      </button>
+                    </div>
+                  )}
+
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      handleVerifyLoginOtp();
+                    }}
+                    className="mt-5 space-y-5"
+                  >
+                    <div>
+                      <div className="flex items-center justify-between mb-2">
+                        <span className="text-xs font-semibold text-zinc-700">6-digit login OTP</span>
+                        <div className="flex items-center gap-3">
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              try {
+                                const text = (await navigator.clipboard.readText()).replace(/\D/g, '').slice(0, 6);
+                                if (text.length === 6) {
+                                  setOtpDigits(text.split(''));
+                                  setError(null);
+                                  handleVerifyLoginOtp(text);
+                                } else if (text.length > 0) {
+                                  const next = [...EMPTY_SIX];
+                                  text.split('').forEach((c, i) => { next[i] = c; });
+                                  setOtpDigits(next);
+                                  setError(null);
+                                } else {
+                                  triggerError('No 6-digit OTP found in clipboard.');
+                                }
+                              } catch {
+                                triggerError('Clipboard access blocked. Paste directly into the first box.');
+                              }
+                            }}
+                            disabled={submitting || lockout.isLocked}
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-red-600 hover:text-red-700 disabled:opacity-50 cursor-pointer"
+                          >
+                            <ClipboardPaste className="w-3 h-3" /> Paste
+                          </button>
+                          {otpDigits.some(Boolean) && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOtpDigits([...EMPTY_SIX]);
+                                setError(null);
+                              }}
+                              className="inline-flex items-center gap-1 text-xs font-medium text-zinc-500 hover:text-zinc-900 cursor-pointer"
+                            >
+                              <RotateCcw className="w-3 h-3" /> Clear
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      <SequentialCodeInput
+                        digits={otpDigits}
+                        onChange={(next) => {
+                          setOtpDigits(next);
+                          setError(null);
+                        }}
+                        onComplete={(code) => handleVerifyLoginOtp(code)}
+                        disabled={submitting || lockout.isLocked}
+                        hasError={Boolean(error)}
+                        labelPrefix="Login OTP"
+                        autoFocus
+                      />
+                    </div>
+
+                    <button
+                      type="submit"
+                      disabled={otpDigits.some((d) => !d) || submitting || lockout.isLocked}
+                      className={primaryBtnClass}
+                    >
+                      {submitting ? (
+                        <>
+                          <Loader2 className="w-4 h-4 animate-spin" /> Signing In...
+                        </>
+                      ) : (
+                        <>
+                          Verify &amp; Sign In
+                          <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
+                        </>
+                      )}
+                    </button>
+
+                    <div className="flex items-center justify-between text-xs pt-0.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setError(null);
+                          setDevTestOtp(null);
+                          setOtpDigits([...EMPTY_SIX]);
+                          setStep('credentials');
+                        }}
+                        className="font-medium text-zinc-500 hover:text-zinc-900 cursor-pointer"
+                      >
+                        ← Back
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleResendLoginOtp}
+                        disabled={resendCooldown > 0 || submitting}
+                        className="font-semibold text-red-600 hover:text-red-700 disabled:text-zinc-400 disabled:cursor-not-allowed cursor-pointer"
+                      >
+                        {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : 'Resend OTP'}
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              )}
+
+              {/* ================================================= */}
+              {/* STEP 4A: REQUEST PASSWORD RESET OTP               */}
+              {/* ================================================= */}
+              {step === 'reset-request' && (
+                <div>
+                  <h2 className="text-2xl sm:text-[26px] font-bold text-zinc-950 tracking-tight">
+                    Reset password
+                  </h2>
+                  <p className="mt-1.5 text-sm text-zinc-500 leading-relaxed">
+                    We will send a 6-digit recovery OTP to your admin account.
+                  </p>
+
+                  <form onSubmit={handleSendResetOtp} className="mt-6 space-y-4">
+                    <div>
+                      <label htmlFor="reset-admin-email" className="block text-xs font-semibold text-zinc-700 mb-1.5">
+                        Admin account
+                      </label>
+                      <div className="relative">
+                        <Mail className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          id="reset-admin-email"
+                          type="text"
+                          value={maskedAdminEmail}
+                          readOnly
+                          tabIndex={-1}
+                          className="w-full h-11 pl-10 pr-10 rounded-md border border-zinc-200 bg-zinc-50 text-sm font-medium text-zinc-700 outline-none cursor-default select-none"
+                        />
+                        <Lock className="w-3.5 h-3.5 text-zinc-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      </div>
+                    </div>
+
+                    <button
+                      type="submit"
+                      disabled={submitting || lockout.isLocked}
+                      className={primaryBtnClass}
+                    >
+                      {submitting ? (
+                        <>
+                          <Loader2 className="w-4 h-4 animate-spin" /> Sending Reset OTP...
+                        </>
+                      ) : (
+                        <>
+                          Send Reset OTP
+                          <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
+                        </>
+                      )}
+                    </button>
+                  </form>
+                </div>
+              )}
+
+              {/* ================================================= */}
+              {/* STEP 4B: SEQUENTIAL RESET OTP + NEW PASSWORD      */}
+              {/* ================================================= */}
+              {step === 'reset-verify' && (
+                <div>
+                  <h2 className="text-2xl sm:text-[26px] font-bold text-zinc-950 tracking-tight">
+                    Set new password
+                  </h2>
+                  <p className="mt-1.5 text-sm text-zinc-500 leading-relaxed">
+                    Enter the OTP sent to{' '}
+                    <span className="font-semibold text-zinc-900">{maskedAdminEmail}</span> and choose a new password.
+                  </p>
+
+                  {devTestOtp && (
+                    <div className="mt-4 px-3 py-2.5 rounded-md bg-zinc-50 border border-zinc-200 flex items-center justify-between text-xs">
+                      <span className="text-zinc-600">
+                        Test OTP: <strong className="font-mono text-zinc-950">{devTestOtp}</strong>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setOtpDigits(devTestOtp.split(''))}
+                        className="font-semibold text-red-600 hover:text-red-700 hover:underline cursor-pointer"
+                      >
+                        Auto-fill OTP
+                      </button>
+                    </div>
+                  )}
+
+                  <form onSubmit={handleConfirmResetPassword} className="mt-6 space-y-4">
+                    <div>
+                      <div className="flex items-center justify-between mb-2">
+                        <span className="text-xs font-semibold text-zinc-700">6-digit reset OTP</span>
+                        <button
+                          type="button"
+                          onClick={() => handleSendResetOtp()}
+                          disabled={resendCooldown > 0 || submitting}
+                          className="text-xs font-semibold text-red-600 hover:underline disabled:opacity-50 cursor-pointer"
+                        >
+                          {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : 'Resend OTP'}
+                        </button>
+                      </div>
+
+                      <SequentialCodeInput
+                        digits={otpDigits}
+                        onChange={(next) => {
+                          setOtpDigits(next);
+                          setError(null);
+                        }}
+                        disabled={submitting}
+                        hasError={Boolean(error)}
+                        labelPrefix="Reset OTP"
+                        autoFocus
+                      />
+                    </div>
+
+                    <div>
+                      <div className="flex items-center justify-between mb-1.5">
+                        <label className="text-xs font-semibold text-zinc-700">
+                          New password
+                        </label>
+                        {strength.label && (
+                          <span className="text-[11px] font-semibold text-zinc-500">
+                            {strength.label}
+                          </span>
+                        )}
+                      </div>
+                      <div className="relative">
+                        <Lock className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          type={showNewPassword ? 'text' : 'password'}
+                          value={newPassword}
+                          onChange={(e) => {
+                            setNewPassword(e.target.value);
+                            setError(null);
+                          }}
+                          required
+                          minLength={8}
+                          disabled={submitting}
+                          placeholder="Minimum 8 characters"
+                          className={cn(inputBaseClass, 'pl-10 pr-10')}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowNewPassword((prev) => !prev)}
+                          aria-label={showNewPassword ? 'Hide password' : 'Show password'}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-800 cursor-pointer p-0.5"
+                        >
+                          {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                      </div>
+                      {newPassword && (
+                        <div className="mt-2 grid grid-cols-3 gap-1">
+                          {[1, 2, 3].map((bar) => (
+                            <span
+                              key={bar}
+                              className={cn(
+                                'h-1 rounded-full transition-colors',
+                                bar <= strength.score ? strength.color : 'bg-zinc-200'
+                              )}
+                            />
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-zinc-700 mb-1.5">
+                        Confirm password
+                      </label>
+                      <div className="relative">
+                        <Lock className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          type={showNewPassword ? 'text' : 'password'}
+                          value={confirmPassword}
+                          onChange={(e) => {
+                            setConfirmPassword(e.target.value);
+                            setError(null);
+                          }}
+                          required
+                          minLength={8}
+                          disabled={submitting}
+                          placeholder="Re-enter new password"
+                          className={cn(inputBaseClass, 'pl-10 pr-3.5')}
+                        />
+                      </div>
+                    </div>
+
+                    <button
+                      type="submit"
+                      disabled={submitting || otpDigits.some((d) => !d) || !newPassword || !confirmPassword}
+                      className={primaryBtnClass}
+                    >
+                      {submitting ? (
+                        <>
+                          <Loader2 className="w-4 h-4 animate-spin" /> Updating Password...
+                        </>
+                      ) : (
+                        'Update Password'
+                      )}
+                    </button>
+                  </form>
+                </div>
+              )}
+              </div>
+              </div>
+            </div>
+
+            {/* Subtle External Security Note */}
+            <p className="mt-4 flex items-center justify-center gap-1.5 text-[11px] font-medium text-zinc-400">
+              <Lock className="w-3 h-3 text-zinc-400 shrink-0" />
+              <span>Encrypted 3-step access · 5 attempts / 5m lock</span>
+            </p>
+          </div>
+        </main>
+
+        {/* Quiet Footer */}
+        <footer className="relative z-10 w-full pb-6 text-center text-[11px] text-zinc-400">
+          © 2026 BIG X SPORTS 360
+        </footer>
+      </div>
     </div>
   );
 }

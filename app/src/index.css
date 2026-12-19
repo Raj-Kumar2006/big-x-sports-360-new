@@ -397,13 +397,161 @@ body::-webkit-scrollbar,
   animation: commSlideIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+@keyframes petBob {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -3px, 0);
+  }
+}
+
+@keyframes petZzz {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 4px, 0) scale(0.8);
+  }
+  30% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(10px, -16px, 0) scale(1.1);
+  }
+}
+
+.animate-pet-bob-1 {
+  animation: petBob 3.2s ease-in-out infinite;
+}
+
+.animate-pet-bob-2 {
+  animation: petBob 3.6s ease-in-out 0.4s infinite;
+}
+
+.animate-pet-bob-3 {
+  animation: petBob 2.9s ease-in-out 0.8s infinite;
+}
+
+.animate-pet-zzz {
+  animation: petZzz 2.4s ease-out infinite;
+}
+
+@keyframes petEarTwitch {
+  0%, 84%, 100% {
+    transform: rotate(0deg);
+  }
+  88% {
+    transform: rotate(-10deg);
+  }
+  92% {
+    transform: rotate(6deg);
+  }
+  96% {
+    transform: rotate(-4deg);
+  }
+}
+
+@keyframes petHeartFloat {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0) scale(0.5);
+  }
+  20% {
+    opacity: 1;
+    transform: translate3d(0, -4px, 0) scale(1.1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--heart-dx, 8px), -34px, 0) scale(0.8);
+  }
+}
+
+@keyframes stadiumDrift {
+  0%, 100% {
+    transform: scale(1.02) translate3d(0, 0, 0);
+  }
+  50% {
+    transform: scale(1.08) translate3d(-1.2%, -0.8%, 0);
+  }
+}
+
+@keyframes btnShimmer {
+  0% {
+    transform: translate3d(-120%, 0, 0) skewX(-20deg);
+  }
+  100% {
+    transform: translate3d(260%, 0, 0) skewX(-20deg);
+  }
+}
+
+.animate-pet-ear {
+  animation: petEarTwitch 5s ease-in-out infinite;
+}
+
+.animate-pet-heart {
+  animation: petHeartFloat 0.95s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes petTearDrop {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(0.7);
+  }
+  20% {
+    opacity: 0.95;
+  }
+  85% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.9);
+  }
+}
+
+.animate-pet-tear {
+  animation: petTearDrop 1.35s ease-in infinite;
+}
+
+.animate-stadium-drift {
+  animation: stadiumDrift 22s ease-in-out infinite;
+  will-change: transform;
+}
+
+.btn-shimmer {
+  position: relative;
+  overflow: hidden;
+}
+
+.btn-shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 40%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.24), transparent);
+  transform: translate3d(-120%, 0, 0) skewX(-20deg);
+  pointer-events: none;
+}
+
+.btn-shimmer:not(:disabled):hover::after {
+  animation: btnShimmer 0.75s ease-out;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-celebration-banner,
   .animate-confetti-burst,
   .animate-ember-drift,
   .animate-ball-pop,
   .animate-ball-halo,
-  .animate-comm-in {
+  .animate-comm-in,
+  .animate-pet-bob-1,
+  .animate-pet-bob-2,
+  .animate-pet-bob-3,
+  .animate-pet-zzz,
+  .animate-pet-ear,
+  .animate-pet-heart,
+  .animate-stadium-drift,
+  .btn-shimmer:not(:disabled):hover::after {
     animation: none !important;
   }
 }
