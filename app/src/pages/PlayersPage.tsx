@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Search, ChevronRight } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Search, ChevronRight } from '../components/common/icons';
 import { searchPlayers } from '../services/cricketApi';
-import PlayerStatsModal from '../components/common/PlayerStatsModal';
+import { buildPlayerProfilePath } from '../lib/playerLinks';
 import PageHeroHeader from '../components/common/PageHeroHeader';
 import TeamFlag from '../components/common/TeamFlag';
 import type { PlayerProfile } from '../types';
@@ -24,12 +25,12 @@ function formatRoleLabel(role?: string): string {
 }
 
 export default function PlayersPage() {
+  const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(1);
   const [players, setPlayers] = useState<PlayerProfile[]>([]);
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
-  const [selectedPlayer, setSelectedPlayer] = useState<{ id: number | string; name: string } | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -122,7 +123,15 @@ export default function PlayersPage() {
                 <button
                   key={p.pid}
                   type="button"
-                  onClick={() => setSelectedPlayer({ id: p.pid, name: p.title || p.short_name || 'Player' })}
+                  onClick={() =>
+                    navigate(
+                      buildPlayerProfilePath(
+                        p.pid,
+                        p.title || p.short_name || 'Player',
+                        p.nationality || p.country
+                      )
+                    )
+                  }
                   className="bg-white border border-gray-200/90 hover:border-red-300 rounded-md p-4 flex items-center justify-between gap-3 text-left shadow-2xs hover:shadow-md transition-[box-shadow,border-color] duration-200 cursor-pointer group"
                 >
                   <div className="flex items-center gap-3.5 min-w-0">
@@ -179,13 +188,6 @@ export default function PlayersPage() {
           </>
         )}
       </div>
-
-      <PlayerStatsModal
-        isOpen={Boolean(selectedPlayer)}
-        onClose={() => setSelectedPlayer(null)}
-        playerId={selectedPlayer?.id}
-        playerName={selectedPlayer?.name}
-      />
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef, useMemo } from 'react';
-import { useParams, Link, useSearchParams } from 'react-router-dom';
+import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
   AlertCircle,
@@ -10,7 +10,7 @@ import {
   Coins,
   Activity,
   ExternalLink,
-} from 'lucide-react';
+} from '../components/common/icons';
 import {
   getFullMatchData,
   normalizeFullMatchPayload,
@@ -24,7 +24,7 @@ import {
 import { subscribeToMatchLiveStream } from '../services/liveStreamService';
 import TeamFlag from '../components/common/TeamFlag';
 import { HighlightedStatusText, formatIndianDateTime } from '../components/common/MatchScoreCard';
-import PlayerStatsModal from '../components/common/PlayerStatsModal';
+import { buildPlayerProfilePath } from '../lib/playerLinks';
 import MatchStatsChartsPanel from '../components/match/MatchStatsChartsPanel';
 import MatchInfoTabPanel from '../components/match/MatchInfoTabPanel';
 import { MatchOddsCompactCard } from '../components/match/MatchOddsPanel';
@@ -293,6 +293,7 @@ function renderCompactBroadcastScore(
 export default function MatchDetailPage() {
   const { matchId } = useParams<{ matchId: string }>();
   const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
   const [data, setData] = useState<FullMatchData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -309,9 +310,6 @@ export default function MatchDetailPage() {
 
   // Real-time Stream Live Odds
   const [streamOdds, setStreamOdds] = useState<MatchOddsResponse | null>(null);
-
-  // Player Career Statistics Modal state
-  const [selectedPlayer, setSelectedPlayer] = useState<{ id: number | string; name: string } | null>(null);
 
   // Polling & concurrency guards to prevent overlapping or stale score overwrites
   const pollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -657,7 +655,7 @@ export default function MatchDetailPage() {
   }, [matchId, selectedCommInning]);
 
   const handleOpenPlayerStats = (id: number | string, name: string) => {
-    setSelectedPlayer({ id, name });
+    navigate(buildPlayerProfilePath(id, name));
   };
 
   // Normalize commentary newest-first so latest over & delivery are ALWAYS at the top
@@ -2226,16 +2224,6 @@ export default function MatchDetailPage() {
           />
         )}
       </div>
-
-      {/* ============================================================ */}
-      {/* 4. PLAYER CAREER STATISTICS MODAL                            */}
-      {/* ============================================================ */}
-      <PlayerStatsModal
-        isOpen={Boolean(selectedPlayer)}
-        onClose={() => setSelectedPlayer(null)}
-        playerId={selectedPlayer?.id}
-        playerName={selectedPlayer?.name}
-      />
     </div>
   );
 }

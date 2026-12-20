@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
-import { Pencil, Trash2, X, Trophy, AlertCircle, CheckCircle2, UploadCloud, ArrowUpRight } from 'lucide-react';
+import { Pencil, Trash2, X, Trophy, AlertCircle, CheckCircle2, UploadCloud, ArrowUpRight } from '../../components/common/icons';
 import { cn } from '../../lib/utils';
 import { useToast } from '../../contexts/ToastContext';
 import {

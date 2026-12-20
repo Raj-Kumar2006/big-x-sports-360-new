@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { Search, Calendar, Users, ChevronRight } from 'lucide-react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Search, Calendar, Users, ChevronRight } from '../components/common/icons';
 import {
   getTeamsList,
   getTeamInfo,
@@ -9,13 +9,14 @@ import {
 } from '../services/cricketApi';
 import TeamFlag from '../components/common/TeamFlag';
 import MatchScoreCard from '../components/common/MatchScoreCard';
-import PlayerStatsModal from '../components/common/PlayerStatsModal';
+import { buildPlayerProfilePath } from '../lib/playerLinks';
 import PageHeroHeader from '../components/common/PageHeroHeader';
 import type { TeamDetails } from '../types';
 
 type TeamTab = 'matches' | 'players';
 
 export default function TeamsPage() {
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const selectedTid = searchParams.get('tid');
 
@@ -30,8 +31,6 @@ export default function TeamsPage() {
   const [teamPlayers, setTeamPlayers] = useState<any[]>([]);
   const [detailTab, setDetailTab] = useState<TeamTab>('matches');
   const [detailLoading, setDetailLoading] = useState(false);
-
-  const [selectedPlayer, setSelectedPlayer] = useState<{ id: number | string; name: string } | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -189,7 +188,15 @@ export default function TeamsPage() {
                   <button
                     key={p.pid || idx}
                     type="button"
-                    onClick={() => setSelectedPlayer({ id: p.pid || 0, name: p.title || p.short_name || 'Player' })}
+                    onClick={() =>
+                      navigate(
+                        buildPlayerProfilePath(
+                          p.pid || 0,
+                          p.title || p.short_name || 'Player',
+                          teamInfo?.title || teamInfo?.abbr
+                        )
+                      )
+                    }
                     className="bg-white border border-gray-200/90 hover:border-red-300 rounded-md p-4 flex items-center justify-between gap-3 text-left shadow-2xs hover:shadow-md transition-[box-shadow,border-color] duration-200 cursor-pointer group"
                   >
                     <div className="flex items-center gap-3 min-w-0">
@@ -280,13 +287,6 @@ export default function TeamsPage() {
           </>
         )}
       </div>
-
-      <PlayerStatsModal
-        isOpen={Boolean(selectedPlayer)}
-        onClose={() => setSelectedPlayer(null)}
-        playerId={selectedPlayer?.id}
-        playerName={selectedPlayer?.name}
-      />
     </div>
   );
 }

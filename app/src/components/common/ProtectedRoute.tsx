@@ -1,5 +1,5 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
-import { Loader2 } from 'lucide-react';
+import { Loader2 } from './icons';
 import { useAuth } from '../../contexts/AuthContext';
 import { validateSession } from '../../services/securityService';
 

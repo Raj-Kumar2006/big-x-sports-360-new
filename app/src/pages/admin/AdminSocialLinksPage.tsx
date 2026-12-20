@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { Save, ExternalLink } from 'lucide-react';
+import { Save, ExternalLink } from '../../components/common/icons';
 import { AdminPageHero, AdminEmptyStage } from '../../components/admin/AdminPrimitives';
 import { cn } from '../../lib/utils';
 import { useToast } from '../../contexts/ToastContext';

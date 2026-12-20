@@ -1,4 +1,4 @@
-import { ArrowRight, Globe } from 'lucide-react';
+import { ArrowRight, Globe } from '../common/icons';
 import SmartLink from '../common/SmartLink';
 
 export const NEWS_PORTAL_URL = 'https://news-bigxsports360.com/';

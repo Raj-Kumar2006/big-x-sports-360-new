@@ -8,7 +8,7 @@ import {
   Newspaper,
   Video as VideoIcon,
   Trophy,
-} from 'lucide-react';
+} from '../components/common/icons';
 import { getPublishedBlogsByCategory, getActiveVideosByCategory } from '../services/contentService';
 import {
   getAllMatches,
@@ -402,11 +402,6 @@ export default function SportsCategoryPage() {
                             {sportName}
                           </span>
                         </div>
-                      )}
-                      {blog.category && (
-                        <span className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded bg-black/75 text-white text-[10px] font-bold uppercase tracking-wider">
-                          {blog.category}
-                        </span>
                       )}
                     </div>
                     <div className="p-3.5">

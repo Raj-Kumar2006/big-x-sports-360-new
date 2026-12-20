@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { Calendar, Users, BarChart3, ChevronRight, AlertCircle, Search, X } from 'lucide-react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Calendar, Users, BarChart3, ChevronRight, AlertCircle, Search, X } from '../components/common/icons';
 import {
   getCompetitions,
   getCompetitionInfo,
@@ -10,7 +10,7 @@ import {
 } from '../services/cricketApi';
 import TeamFlag from '../components/common/TeamFlag';
 import MatchScoreCard from '../components/common/MatchScoreCard';
-import PlayerStatsModal from '../components/common/PlayerStatsModal';
+import { buildPlayerProfilePath } from '../lib/playerLinks';
 import PageHeroHeader from '../components/common/PageHeroHeader';
 import type {
   Competition,
@@ -72,8 +72,7 @@ export default function CompetitionsPage() {
   const [detailTab, setDetailTab] = useState<DetailTab>('matches');
   const [detailLoading, setDetailLoading] = useState(false);
   const [statsLoading, setStatsLoading] = useState(false);
-
-  const [selectedPlayer, setSelectedPlayer] = useState<{ id: number | string; name: string } | null>(null);
+  const navigate = useNavigate();
 
   useEffect(() => {
     let active = true;
@@ -340,7 +339,15 @@ export default function CompetitionsPage() {
                             <button
                               key={p.pid || pIdx}
                               type="button"
-                              onClick={() => setSelectedPlayer({ id: p.pid || p.player_id || 0, name: p.title || p.name })}
+                              onClick={() =>
+                                navigate(
+                                  buildPlayerProfilePath(
+                                    p.pid || p.player_id || 0,
+                                    p.title || p.name,
+                                    sq.team?.title || sq.team?.abbr
+                                  )
+                                )
+                              }
                               className="px-3 py-2 rounded-md bg-gray-50/70 hover:bg-red-50/60 border border-gray-100 hover:border-red-200 flex items-center justify-between text-left transition cursor-pointer group"
                             >
                               <span className="text-xs font-bold text-gray-800 group-hover:text-red-600 truncate">
@@ -441,10 +448,13 @@ export default function CompetitionsPage() {
                                 <button
                                   type="button"
                                   onClick={() =>
-                                    setSelectedPlayer({
-                                      id: row.player?.pid || 0,
-                                      name: row.player?.title || row.player?.short_name || 'Player',
-                                    })
+                                    navigate(
+                                      buildPlayerProfilePath(
+                                        row.player?.pid || 0,
+                                        row.player?.title || row.player?.short_name || 'Player',
+                                        row.team?.title || row.team?.abbr
+                                      )
+                                    )
                                   }
                                   className="font-bold text-gray-900 hover:text-red-600 cursor-pointer text-left transition"
                                 >
@@ -585,13 +595,6 @@ export default function CompetitionsPage() {
           </div>
         )}
       </div>
-
-      <PlayerStatsModal
-        isOpen={Boolean(selectedPlayer)}
-        onClose={() => setSelectedPlayer(null)}
-        playerId={selectedPlayer?.id}
-        playerName={selectedPlayer?.name}
-      />
     </div>
   );
 }

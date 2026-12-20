@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
-import { ExternalLink } from 'lucide-react';
+import { ExternalLink } from '../common/icons';
 import CarouselControls, { useHorizontalOverflow } from '../common/CarouselControls';
 import FilterTabsBar, { buildUniqueCategories } from '../common/FilterTabsBar';
 import SmartLink from '../common/SmartLink';

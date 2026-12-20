@@ -7,7 +7,7 @@ import {
   Newspaper,
   Search,
   X,
-} from 'lucide-react';
+} from '../components/common/icons';
 import FilterTabsBar, { buildUniqueCategories } from '../components/common/FilterTabsBar';
 import SmartLink from '../components/common/SmartLink';
 import {

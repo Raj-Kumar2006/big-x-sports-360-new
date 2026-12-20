@@ -15,7 +15,7 @@ import {
   History,
   Settings,
   Calendar,
-} from 'lucide-react';
+} from '../../components/common/icons';
 import { cn } from '../../lib/utils';
 import {
   getAllBanners,

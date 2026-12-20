@@ -10,7 +10,7 @@ import {
   ArrowUpRight,
   Monitor,
   Smartphone,
-} from 'lucide-react';
+} from '../../components/common/icons';
 import {
   AdminPageHero,
   AdminEmptyStage,

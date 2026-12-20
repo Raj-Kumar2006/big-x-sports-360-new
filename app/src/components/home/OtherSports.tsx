@@ -1,5 +1,5 @@
 import { useState, useRef, useMemo, useEffect, useCallback } from 'react';
-import { Flame, Compass } from 'lucide-react';
+import { Flame, Compass } from '../common/icons';
 import CarouselControls, { useHorizontalOverflow } from '../common/CarouselControls';
 import FilterTabsBar, { buildUniqueCategories } from '../common/FilterTabsBar';
 import SmartLink from '../common/SmartLink';

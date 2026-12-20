@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Home } from 'lucide-react';
+import { Home } from '../components/common/icons';
 
 export default function NotFoundPage() {
   return (

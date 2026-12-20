@@ -336,7 +336,7 @@ export async function getRecentMatches() {
       per_page: '20',
       order: 'desc',
     },
-    86_400_000 // 24h cache for completed matches
+    60_000 // 1m cache so newly finished matches appear in the 12h front window
   );
 }
 

@@ -10,7 +10,7 @@ import {
   Sparkles,
   Search,
   RefreshCw,
-} from 'lucide-react';
+} from '../../components/common/icons';
 import { AdminPageHero } from '../../components/admin/AdminPrimitives';
 import { cn } from '../../lib/utils';
 import { useAuth } from '../../contexts/AuthContext';

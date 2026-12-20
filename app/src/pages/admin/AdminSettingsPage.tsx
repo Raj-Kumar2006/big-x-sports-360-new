@@ -12,7 +12,7 @@ import {
   CheckCircle2,
   AlertCircle,
   Loader2,
-} from 'lucide-react';
+} from '../../components/common/icons';
 import { AdminPageHero } from '../../components/admin/AdminPrimitives';
 import { cn } from '../../lib/utils';
 import { useToast } from '../../contexts/ToastContext';

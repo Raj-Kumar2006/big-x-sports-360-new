@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Cookie, ShieldCheck, SlidersHorizontal, X } from 'lucide-react';
+import { Cookie, ShieldCheck, SlidersHorizontal, X } from './icons';
 
 interface ConsentPreferences {
   necessary: boolean;

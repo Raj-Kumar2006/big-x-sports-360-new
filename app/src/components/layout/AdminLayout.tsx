@@ -16,7 +16,7 @@ import {
   Mail,
   History,
   ShieldCheck,
-} from 'lucide-react';
+} from '../common/icons';
 import { cn } from '../../lib/utils';
 import { useAuth } from '../../contexts/AuthContext';
 import { prefetchAdminContent } from '../../services/contentService';

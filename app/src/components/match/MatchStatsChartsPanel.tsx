@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BarChart3, Compass, MapPin, TrendingUp, AlertCircle } from 'lucide-react';
+import { BarChart3, Compass, MapPin, TrendingUp, AlertCircle } from '../common/icons';
 import { getMatchStatistics, getMatchWagonWheel } from '../../services/cricketApi';
 import type { Batsman, Innings, MatchStatisticsResponse, MatchWagonWheelResponse } from '../../types';
 

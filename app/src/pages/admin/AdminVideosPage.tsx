@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import {
   Pencil, Trash2, X, Video, Play, Link as LinkIcon,
-} from 'lucide-react';
+} from '../../components/common/icons';
 import {
   AdminPageHero,
   AdminEmptyStage,

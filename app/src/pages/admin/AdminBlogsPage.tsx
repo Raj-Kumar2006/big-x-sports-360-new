@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
-import { Pencil, Trash2, X, FileText, ExternalLink, Search, UploadCloud, CheckCircle2 } from 'lucide-react';
+import { Pencil, Trash2, X, FileText, ExternalLink, Search, UploadCloud, CheckCircle2 } from '../../components/common/icons';
 import {
   AdminPageHero,
   AdminEmptyStage,

@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from '../common/icons';
 import { getActiveBanners, getPrimaryActiveBanner, getStorageUrl } from '../../services/contentService';
 import { sanitizeHref } from '../../lib/validation';
 import SmartLink from '../common/SmartLink';

@@ -12,7 +12,7 @@ import {
   RefreshCw,
   Clock,
   ArrowUpRight,
-} from 'lucide-react';
+} from '../../components/common/icons';
 import { cn } from '../../lib/utils';
 import {
   getRecentActivities,

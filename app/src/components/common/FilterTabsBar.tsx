@@ -1,5 +1,5 @@
 import { useMemo, useRef } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from './icons';
 import { useHorizontalOverflow } from './CarouselControls';
 import { cn } from '../../lib/utils';
 

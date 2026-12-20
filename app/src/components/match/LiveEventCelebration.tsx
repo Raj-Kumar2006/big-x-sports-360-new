@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import { Trophy, Sparkles, Flame, HeartCrack, Award } from 'lucide-react';
+import { Trophy, Sparkles, Flame, HeartCrack, Award } from '../common/icons';
 
 export type CelebrationKind = 'four' | 'six' | 'win' | 'loss' | 'draw';
 

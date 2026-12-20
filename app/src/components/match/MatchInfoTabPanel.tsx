@@ -11,7 +11,7 @@ import {
   MapPin,
   Sun,
   Trophy,
-} from 'lucide-react';
+} from '../common/icons';
 import {
   formatMatchDate,
   getMatchStatistics,

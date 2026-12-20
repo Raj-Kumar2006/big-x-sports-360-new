@@ -34,7 +34,7 @@ import {
   RotateCcw,
   ClipboardPaste,
   Check,
-} from 'lucide-react';
+} from '../../components/common/icons';
 import { cn } from '../../lib/utils';
 import AdminMascotPets, { type MascotMood } from '../../components/admin/AdminMascotPets';
 

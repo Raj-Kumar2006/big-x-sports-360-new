@@ -1,4 +1,4 @@
-import { ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight } from '../common/icons';
 import SmartLink from '../common/SmartLink';
 
 function YoutubeIcon(props: React.SVGProps<SVGSVGElement>) {

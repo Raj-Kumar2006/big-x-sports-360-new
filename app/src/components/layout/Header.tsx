@@ -5,20 +5,23 @@ import {
   X,
   Menu,
   ChevronRight,
+  CricketBat,
+  CustomerSupport,
   Flame,
+  Flash,
   Trophy,
   Globe,
-  Sparkles,
   Video,
   Radio,
+  Ranking,
   Newspaper,
   Loader2,
   Calendar,
   ArrowUpRight,
-  Award,
   Flag,
   Users,
-} from 'lucide-react';
+  ShieldCheck,
+} from '../common/icons';
 import { cn } from '../../lib/utils';
 import { getAllMatches } from '../../services/cricketApi';
 import { HighlightedStatusText } from '../common/MatchScoreCard';
@@ -34,12 +37,12 @@ import { sanitizeHref, toInternalRoutePath } from '../../lib/validation';
 
 // Navigation Menu
 const navLinks = [
-  { label: 'Cricket', href: '/', icon: Flame },
+  { label: 'Cricket', href: '/', icon: CricketBat },
   { label: 'IPL', href: '/sports/ipl', icon: Trophy },
   { label: 'International', href: '/sports/international', icon: Globe },
-  { label: 'BBL', href: '/sports/bbl', icon: Sparkles },
+  { label: 'BBL', href: '/sports/bbl', icon: Flash },
   { label: 'Series', href: '/series', icon: Calendar },
-  { label: 'Rankings', href: '/rankings', icon: Award },
+  { label: 'Rankings', href: '/rankings', icon: Ranking },
   { label: 'Teams', href: '/teams', icon: Flag },
   { label: 'Players', href: '/players', icon: Users },
   { label: 'News', href: 'https://news-bigxsports360.com/', icon: Newspaper },
@@ -794,118 +797,146 @@ export default function Header() {
               aria-label="Close menu"
               className="w-8 h-8 rounded-lg bg-slate-800/70 border border-slate-700/70 text-slate-300 hover:text-white hover:bg-slate-700 flex items-center justify-center transition cursor-pointer"
             >
-              <X className="w-4 h-4" />
+              <X size={17} strokeWidth={2} />
             </button>
           </div>
 
           {/* Drawer Body - Clean Navigation Lists */}
-          <div className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
-            {/* Sports Categories */}
+          <div className="flex-1 overflow-y-auto px-3 py-3 space-y-3.5">
+            {/* Main Cricket Navigation */}
             <div>
-              <span className="text-[10px] font-extrabold text-slate-500 uppercase tracking-[0.14em] block mb-2 px-2.5">
+              <span className="text-[10px] font-extrabold text-slate-500 uppercase tracking-[0.14em] block mb-1.5 px-2.5">
                 Browse Sports
               </span>
               <div className="space-y-0.5">
-                {navLinks.map((link) => {
+                {[
+                  { label: 'Cricket', href: '/', icon: CricketBat },
+                  { label: 'Live Scorecard', href: '/fixtures', icon: Radio, live: true },
+                  { label: 'International Center', href: '/sports/international', icon: Globe },
+                  { label: 'Cricket Series', href: '/series', icon: Calendar },
+                  { label: 'IPL', href: '/sports/ipl', icon: Trophy },
+                  { label: 'BBL', href: '/sports/bbl', icon: Flash },
+                  { label: 'Rankings', href: '/rankings', icon: Ranking },
+                  { label: 'Teams', href: '/teams', icon: Flag },
+                  { label: 'Players', href: '/players', icon: Users },
+                ].map((link) => {
                   const Icon = link.icon;
-                  const isCricket =
-                    link.label === 'Cricket' &&
+                  const isHome =
+                    link.href === '/' &&
                     (location.pathname === '/' || location.pathname === '/sports/cricket');
-                  const isActive = isCricket || location.pathname === link.href;
+                  const isActive = isHome || location.pathname === link.href;
 
-                  const isExternal = /^https?:\/\//i.test(link.href);
-                  const drawerItemClass = cn(
-                    'flex items-center justify-between px-3 py-2.5 rounded-lg transition-colors text-[13px] font-semibold group',
-                    isActive
-                      ? 'bg-red-600/12 text-white border-l-2 border-red-500 font-bold'
-                      : 'text-slate-300 hover:text-white hover:bg-slate-800/60'
-                  );
-                  const drawerItemInner = (
-                    <>
-                      <div className="flex items-center gap-3">
-                        <Icon
-                          className={cn(
-                            'w-4 h-4 shrink-0 transition-colors',
-                            isActive ? 'text-red-400' : 'text-slate-400 group-hover:text-white'
-                          )}
-                        />
-                        <span>{link.label}</span>
-                      </div>
-                      <ChevronRight
-                        className={cn(
-                          'w-3.5 h-3.5 group-hover:translate-x-0.5',
-                          isActive ? 'text-red-400' : 'text-slate-600 group-hover:text-slate-400'
-                        )}
-                      />
-                    </>
-                  );
-
-                  return isExternal ? (
-                    <SmartLink
-                      key={link.label}
-                      href={link.href}
-                      onClick={() => setIsMobileMenuOpen(false)}
-                      className={drawerItemClass}
-                    >
-                      {drawerItemInner}
-                    </SmartLink>
-                  ) : (
+                  return (
                     <Link
                       key={link.label}
                       to={link.href}
                       onClick={() => setIsMobileMenuOpen(false)}
-                      className={drawerItemClass}
+                      className={cn(
+                        'flex items-center justify-between px-3 py-2 rounded-lg transition-colors text-[13px] font-semibold group',
+                        isActive
+                          ? 'bg-red-600/12 text-white border-l-2 border-red-500 font-bold'
+                          : 'text-slate-300 hover:text-white hover:bg-slate-800/60'
+                      )}
                     >
-                      {drawerItemInner}
+                      <div className="flex items-center gap-3 min-w-0">
+                        <Icon
+                          size={18}
+                          strokeWidth={1.8}
+                          className={cn(
+                            'shrink-0 transition-colors',
+                            isActive || link.live
+                              ? 'text-red-400'
+                              : 'text-slate-400 group-hover:text-white'
+                          )}
+                        />
+                        <span className="truncate">{link.label}</span>
+                      </div>
+                      {link.live ? (
+                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-red-600/15 text-red-400 border border-red-500/25 shrink-0">
+                          <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
+                          LIVE
+                        </span>
+                      ) : (
+                        <ChevronRight
+                          size={15}
+                          strokeWidth={2}
+                          className={cn(
+                            'shrink-0 group-hover:translate-x-0.5 transition-transform',
+                            isActive
+                              ? 'text-red-400'
+                              : 'text-slate-600 group-hover:text-slate-400'
+                          )}
+                        />
+                      )}
                     </Link>
                   );
                 })}
               </div>
             </div>
 
-            {/* Quick Links */}
-            <div className="pt-3 border-t border-slate-800/80">
-              <span className="text-[10px] font-extrabold text-slate-500 uppercase tracking-[0.14em] block mb-2 px-2.5">
+            {/* Quick Access */}
+            <div className="pt-2.5 border-t border-slate-800/80">
+              <span className="text-[10px] font-extrabold text-slate-500 uppercase tracking-[0.14em] block mb-1.5 px-2.5">
                 Quick Access
               </span>
               <div className="space-y-0.5">
-                <a
-                  href="/#live-matches"
+                <SmartLink
+                  href="https://news-bigxsports360.com/"
                   onClick={() => setIsMobileMenuOpen(false)}
-                  className="flex items-center justify-between px-3 py-2.5 rounded-lg text-[13px] font-semibold text-slate-300 hover:text-white hover:bg-slate-800/60 transition-colors group"
+                  className="flex items-center justify-between px-3 py-2 rounded-lg text-[13px] font-semibold text-slate-300 hover:text-white hover:bg-slate-800/60 transition-colors group"
                 >
                   <div className="flex items-center gap-3">
-                    <Radio className="w-4 h-4 text-red-400 shrink-0" />
-                    <span>Live Scoreboard</span>
+                    <Newspaper
+                      size={18}
+                      strokeWidth={1.8}
+                      className="text-slate-400 group-hover:text-white shrink-0"
+                    />
+                    <span>News</span>
                   </div>
-                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-red-600/15 text-red-400 border border-red-500/25">
-                    <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
-                    LIVE
-                  </span>
-                </a>
+                  <ChevronRight
+                    size={15}
+                    strokeWidth={2}
+                    className="text-slate-600 group-hover:text-slate-400 shrink-0"
+                  />
+                </SmartLink>
 
                 <Link
                   to="/policies"
                   onClick={() => setIsMobileMenuOpen(false)}
-                  className="flex items-center justify-between px-3 py-2.5 rounded-lg text-[13px] font-semibold text-slate-300 hover:text-white hover:bg-slate-800/60 transition-colors group"
+                  className="flex items-center justify-between px-3 py-2 rounded-lg text-[13px] font-semibold text-slate-300 hover:text-white hover:bg-slate-800/60 transition-colors group"
                 >
                   <div className="flex items-center gap-3">
-                    <Newspaper className="w-4 h-4 text-slate-400 group-hover:text-white shrink-0" />
+                    <ShieldCheck
+                      size={18}
+                      strokeWidth={1.8}
+                      className="text-slate-400 group-hover:text-white shrink-0"
+                    />
                     <span>Policies &amp; Legal</span>
                   </div>
-                  <ChevronRight className="w-3.5 h-3.5 text-slate-600 group-hover:text-slate-400" />
+                  <ChevronRight
+                    size={15}
+                    strokeWidth={2}
+                    className="text-slate-600 group-hover:text-slate-400 shrink-0"
+                  />
                 </Link>
 
                 <Link
                   to="/contact-us"
                   onClick={() => setIsMobileMenuOpen(false)}
-                  className="flex items-center justify-between px-3 py-2.5 rounded-lg text-[13px] font-semibold text-slate-300 hover:text-white hover:bg-slate-800/60 transition-colors group"
+                  className="flex items-center justify-between px-3 py-2 rounded-lg text-[13px] font-semibold text-slate-300 hover:text-white hover:bg-slate-800/60 transition-colors group"
                 >
                   <div className="flex items-center gap-3">
-                    <Globe className="w-4 h-4 text-slate-400 group-hover:text-white shrink-0" />
+                    <CustomerSupport
+                      size={18}
+                      strokeWidth={1.8}
+                      className="text-emerald-400 shrink-0"
+                    />
                     <span>Contact Support</span>
                   </div>
-                  <ChevronRight className="w-3.5 h-3.5 text-slate-600 group-hover:text-slate-400" />
+                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-emerald-500/15 text-emerald-400 border border-emerald-500/25 shrink-0">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                    LIVE
+                  </span>
                 </Link>
               </div>
             </div>

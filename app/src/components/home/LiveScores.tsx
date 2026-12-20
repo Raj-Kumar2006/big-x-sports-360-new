@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useMemo, lazy, Suspense } from 'react';
+import { useState, useRef, useEffect, useMemo } from 'react';
 import {
   getAllMatches,
   getLiveMatches,
@@ -13,8 +13,7 @@ import MatchScoreCard, {
   buildCompactHeaderParts,
 } from '../common/MatchScoreCard';
 import CarouselControls, { useHorizontalOverflow } from '../common/CarouselControls';
-
-const AllFixturesModal = lazy(() => import('../common/AllFixturesModal'));
+import { parseMatchTimestampSec, sortMatchesForFront } from '../../lib/matchOrdering';
 
 const POPULAR_TOURNAMENTS: Array<{
   key: string;
@@ -143,7 +142,7 @@ export default function LiveScores() {
   const [activeTab, setActiveTab] = useState('featured');
   const [matches, setMatches] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [nowSec, setNowSec] = useState(() => Math.floor(Date.now() / 1000));
   const [syncInfo, setSyncInfo] = useState<{ lastUpdatedAt: number; isStale: boolean }>({
     lastUpdatedAt: 0,
     isStale: false,
@@ -156,6 +155,14 @@ export default function LiveScores() {
     matchesSnapshotRef.current = matches;
     knownLiveIdsRef.current = matches.filter((m) => m.is_live).map((m) => Number(m.match_id));
   }, [matches]);
+
+  // Periodically advance clock so results automatically move after 12 hours without reload
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setNowSec(Math.floor(Date.now() / 1000));
+    }, 60_000);
+    return () => clearInterval(timer);
+  }, []);
 
   // Load matches on mount + keep live cards synchronized automatically with zero stale lag
   useEffect(() => {
@@ -203,7 +210,16 @@ export default function LiveScores() {
           competition: m.competition?.title || m.subtitle || '',
           format_str: m.format_str || '',
           venue_name: m.venue?.name || '',
-          timestamp_start: Number(m.timestamp_start || 0),
+          timestamp_start: parseMatchTimestampSec(
+            m.timestamp_start,
+            m.date_start_ist,
+            m.date_start
+          ),
+          timestamp_end: parseMatchTimestampSec(
+            m.timestamp_end,
+            m.date_end_ist,
+            m.date_end
+          ),
           teama: {
             name: m.teama?.name,
             short_name: m.teama?.short_name || m.teama?.name,
@@ -225,15 +241,7 @@ export default function LiveScores() {
         };
       });
 
-      mapped.sort((a, b) => {
-        if (a.is_live && !b.is_live) return -1;
-        if (!a.is_live && b.is_live) return 1;
-        if (a.is_upcoming && !b.is_upcoming) return -1;
-        if (!a.is_upcoming && b.is_upcoming) return 1;
-        return 0;
-      });
-
-      return mapped;
+      return sortMatchesForFront(mapped);
     };
 
     const isStaleLiveOverwrite = (prevItem: any, nextStatus: number, nextScoreA: string, nextScoreB: string) => {
@@ -272,10 +280,13 @@ export default function LiveScores() {
       teamAScore: string,
       teamBScore: string,
       note: string,
-      equation: string
+      equation: string,
+      endTimestampSec?: number
     ) => {
       setMatches((prev) => {
         let changed = false;
+        let statusChanged = false;
+        const currentSec = Math.floor(Date.now() / 1000);
         const next = prev.map((item) => {
           if (Number(item.match_id) !== matchId) return item;
           const nextResult = status === 2 ? (note || equation || '') : '';
@@ -285,15 +296,26 @@ export default function LiveScores() {
           if (isStaleLiveOverwrite(item, status, resolvedA, resolvedB)) {
             return item;
           }
+          const incomingEnd = Number(endTimestampSec || 0);
+          const nextEndTs =
+            status === 2
+              ? incomingEnd > 0
+                ? incomingEnd
+                : item.status === 3
+                ? currentSec
+                : Number(item.timestamp_end || 0) || currentSec
+              : Number(item.timestamp_end || 0);
           if (
             item.status === status &&
             item.teama?.scores_full === resolvedA &&
             item.teamb?.scores_full === resolvedB &&
             item.status_subtext === nextSub &&
-            item.result_text === nextResult
+            item.result_text === nextResult &&
+            Number(item.timestamp_end || 0) === nextEndTs
           ) {
             return item;
           }
+          if (item.status !== status) statusChanged = true;
           changed = true;
           return {
             ...item,
@@ -301,13 +323,15 @@ export default function LiveScores() {
             status_label: status === 3 ? 'LIVE' : '',
             is_live: status === 3,
             is_upcoming: status === 1,
+            timestamp_end: nextEndTs,
             teama: { ...item.teama, scores_full: resolvedA },
             teamb: { ...item.teamb, scores_full: resolvedB },
             result_text: nextResult,
             status_subtext: nextSub,
           };
         });
-        return changed ? next : prev;
+        if (!changed) return prev;
+        return statusChanged ? sortMatchesForFront(next, currentSec) : next;
       });
     };
 
@@ -348,7 +372,12 @@ export default function LiveScores() {
                     full.match.teama?.scores_full || full.match.teama?.scores || '',
                     full.match.teamb?.scores_full || full.match.teamb?.scores || '',
                     full.match.status_note || '',
-                    full.match.equation || ''
+                    full.match.equation || '',
+                    parseMatchTimestampSec(
+                      full.match.timestamp_end,
+                      full.match.date_end_ist,
+                      full.match.date_end
+                    )
                   );
                 })
                 .catch(() => {});
@@ -377,7 +406,12 @@ export default function LiveScores() {
                 full.match.teama?.scores_full || full.match.teama?.scores || '',
                 full.match.teamb?.scores_full || full.match.teamb?.scores || '',
                 full.match.status_note || '',
-                full.match.equation || ''
+                full.match.equation || '',
+                parseMatchTimestampSec(
+                  full.match.timestamp_end,
+                  full.match.date_end_ist,
+                  full.match.date_end
+                )
               );
             })
             .catch(() => {});
@@ -419,8 +453,9 @@ export default function LiveScores() {
         });
         if (changed) {
           ensurePushSubscriptions(updated);
+          return sortMatchesForFront(updated);
         }
-        return changed ? updated : prev;
+        return prev;
       });
       ensurePushSubscriptions(liveMapped);
       setSyncInfo(getLastSyncStatus());
@@ -448,7 +483,12 @@ export default function LiveScores() {
             full.match.teama?.scores_full || full.match.teama?.scores || '',
             full.match.teamb?.scores_full || full.match.teamb?.scores || '',
             full.match.status_note || '',
-            full.match.equation || ''
+            full.match.equation || '',
+            parseMatchTimestampSec(
+              full.match.timestamp_end,
+              full.match.date_end_ist,
+              full.match.date_end
+            )
           );
         })
       );
@@ -628,16 +668,18 @@ export default function LiveScores() {
     });
   };
 
+  const sortedMatches = useMemo(() => sortMatchesForFront(matches, nowSec), [matches, nowSec]);
+
   const filteredMatches = useMemo(() => {
     if (activeTab === 'featured') {
-      const popularMatches = matches.filter((m) => Boolean(getCategoryForMatch(m)));
-      return popularMatches.length > 0 ? popularMatches : matches;
+      const popularMatches = sortedMatches.filter((m) => Boolean(getCategoryForMatch(m)));
+      return popularMatches.length > 0 ? popularMatches : sortedMatches;
     }
-    return matches.filter((m) => {
+    return sortedMatches.filter((m) => {
       const cat = getCategoryForMatch(m);
       return cat?.key === activeTab;
     });
-  }, [matches, activeTab]);
+  }, [sortedMatches, activeTab]);
 
   const hasOverflow = useHorizontalOverflow(
     scrollRef,
@@ -748,24 +790,9 @@ export default function LiveScores() {
           onPrev={() => scroll('left')}
           onNext={() => scroll('right')}
           actionLabel="All Fixtures"
-          onAction={() => {
-            setActiveTab('featured');
-            scrollRef.current?.scrollTo({ left: 0, behavior: 'smooth' });
-            setIsModalOpen(true);
-          }}
+          actionTo="/fixtures"
         />
       </div>
-
-      {/* All Fixtures & Matches Full View Modal (lazy loaded on demand) */}
-      {isModalOpen && (
-        <Suspense fallback={null}>
-          <AllFixturesModal
-            isOpen={isModalOpen}
-            onClose={() => setIsModalOpen(false)}
-            matches={matches}
-          />
-        </Suspense>
-      )}
     </section>
   );
 }

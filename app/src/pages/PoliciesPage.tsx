@@ -16,7 +16,7 @@ import {
   Scale,
   ShieldAlert,
   ShieldCheck,
-} from 'lucide-react';
+} from '../components/common/icons';
 import { openCookieSettings } from '../components/common/CookieConsentBanner';
 
 interface PolicyCard {

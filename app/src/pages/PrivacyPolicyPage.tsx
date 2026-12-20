@@ -17,7 +17,7 @@ import {
   CheckCircle2,
   EyeOff,
   Scale,
-} from 'lucide-react';
+} from '../components/common/icons';
 
 interface TocSection {
   id: string;

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, LayoutGrid, List } from 'lucide-react';
+import { Plus, LayoutGrid, List } from '../common/icons';
 import { cn } from '../../lib/utils';
 
 export type AdminLayoutMode = 'grid' | 'list';

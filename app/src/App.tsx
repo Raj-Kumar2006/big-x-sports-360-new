@@ -8,10 +8,13 @@ import Layout from './components/layout/Layout';
 import HomePage from './pages/HomePage';
 import ProtectedRoute from './components/common/ProtectedRoute';
 import RouteSeoManager from './components/common/RouteSeoManager';
+import ScrollToTop from './components/common/ScrollToTop';
 
 // Lazy-loaded Public & Admin Routes (cuts mobile initial JS payload significantly)
 const AdminLayout = lazy(() => import('./components/layout/AdminLayout'));
 const MatchDetailPage = lazy(() => import('./pages/MatchDetailPage'));
+const AllFixturesPage = lazy(() => import('./pages/AllFixturesPage'));
+const PlayerDetailPage = lazy(() => import('./pages/PlayerDetailPage'));
 const SportsCategoryPage = lazy(() => import('./pages/SportsCategoryPage'));
 const NewsArchivePage = lazy(() => import('./pages/NewsArchivePage'));
 const CompetitionsPage = lazy(() => import('./pages/CompetitionsPage'));
@@ -48,6 +51,7 @@ export default function App() {
     <ToastProvider>
       <AuthProvider>
         <BrowserRouter>
+          <ScrollToTop />
           <RouteSeoManager />
           <Suspense fallback={<PageFallback />}>
             <Routes>
@@ -55,6 +59,9 @@ export default function App() {
               <Route element={<Layout />}>
                 <Route path="/" element={<HomePage />} />
                 <Route path="/match/:matchId" element={<MatchDetailPage />} />
+                <Route path="/fixtures" element={<AllFixturesPage />} />
+                <Route path="/player/:playerId" element={<PlayerDetailPage />} />
+                <Route path="/player" element={<PlayerDetailPage />} />
                 <Route path="/sports/:slug" element={<SportsCategoryPage />} />
                 <Route path="/cricket-news" element={<NewsArchivePage key="cricket" mode="cricket" />} />
                 <Route path="/news" element={<NewsArchivePage key="all" mode="all" />} />

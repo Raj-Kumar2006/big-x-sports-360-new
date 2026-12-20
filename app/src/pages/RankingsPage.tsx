@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Trophy, Shield, Crown, ChevronRight } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { Trophy, Shield, Crown, ChevronRight } from '../components/common/icons';
 import { getICCRankings } from '../services/cricketApi';
-import PlayerStatsModal from '../components/common/PlayerStatsModal';
+import { buildPlayerProfilePath } from '../lib/playerLinks';
 import PageHeroHeader from '../components/common/PageHeroHeader';
 import type { ICCRankingsResponse, ICCRankEntry } from '../types';
 
@@ -11,12 +11,12 @@ type GroupTab = 'teams' | 'batsmen' | 'bowlers' | 'all-rounders' | 'wtc';
 type FormatTab = 'tests' | 'odis' | 't20s';
 
 export default function RankingsPage() {
+  const navigate = useNavigate();
   const [data, setData] = useState<ICCRankingsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [gender, setGender] = useState<GenderMode>('men');
   const [group, setGroup] = useState<GroupTab>('teams');
   const [format, setFormat] = useState<FormatTab>('odis');
-  const [selectedPlayer, setSelectedPlayer] = useState<{ id: number | string; name: string } | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -198,7 +198,9 @@ export default function RankingsPage() {
                   key={`${entry.pid || idx}`}
                   type="button"
                   onClick={() =>
-                    setSelectedPlayer({ id: entry.pid || 0, name: entry.player || 'Player' })
+                    navigate(
+                      buildPlayerProfilePath(entry.pid || 0, entry.player || 'Player', entry.team)
+                    )
                   }
                   className="text-left cursor-pointer"
                 >
@@ -296,7 +298,13 @@ export default function RankingsPage() {
                           <button
                             type="button"
                             onClick={() =>
-                              setSelectedPlayer({ id: entry.pid || 0, name: entry.player || 'Player' })
+                              navigate(
+                                buildPlayerProfilePath(
+                                  entry.pid || 0,
+                                  entry.player || 'Player',
+                                  entry.team
+                                )
+                              )
                             }
                             className="font-bold text-gray-900 hover:text-red-600 cursor-pointer text-left transition"
                           >
@@ -329,13 +337,6 @@ export default function RankingsPage() {
           )}
         </div>
       </div>
-
-      <PlayerStatsModal
-        isOpen={Boolean(selectedPlayer)}
-        onClose={() => setSelectedPlayer(null)}
-        playerId={selectedPlayer?.id}
-        playerName={selectedPlayer?.name}
-      />
     </div>
   );
 }

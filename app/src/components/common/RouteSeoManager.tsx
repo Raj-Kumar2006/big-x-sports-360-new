@@ -50,6 +50,11 @@ const ROUTE_META: Record<string, SeoMeta> = {
     description:
       'Browse live international tours, T20 leagues, upcoming cricket series schedules, full squads, and tournament leaderboards on Big X Sports 360.',
   },
+  '/fixtures': {
+    title: 'All Cricket Matches & Fixtures (IST) — Big X Sports 360',
+    description:
+      'Live cricket scores, recent completed results, and upcoming match schedule in IST on Big X Sports 360.',
+  },
   '/rankings': {
     title: 'ICC Cricket Rankings (Men & Women) — Big X Sports 360',
     description:
@@ -125,6 +130,13 @@ function resolveSeoMeta(pathname: string): SeoMeta {
       title: 'Live Cricket Scorecard & Commentary — Big X Sports 360',
       description:
         'Live scorecard, batting & bowling stats, playing XI, and ball-by-ball commentary on Big X Sports 360.',
+    };
+  }
+  if (pathname === '/player' || pathname.startsWith('/player/')) {
+    return {
+      title: 'Cricket Player Profile & Career Stats — Big X Sports 360',
+      description:
+        'Official Test, ODI, T20I, and IPL batting & bowling career statistics and player biography on Big X Sports 360.',
     };
   }
   if (pathname.startsWith('/sports/')) {

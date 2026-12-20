@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { Calendar, Newspaper, ArrowRight } from 'lucide-react';
+import { Calendar, Newspaper, ArrowRight } from '../common/icons';
 import CarouselControls, { useHorizontalOverflow } from '../common/CarouselControls';
 import FilterTabsBar, { buildUniqueCategories } from '../common/FilterTabsBar';
 import { getPublishedBlogs, peekContentCache } from '../../services/contentService';
@@ -212,13 +212,6 @@ export default function BlogCarouselSection({
 
                     {/* Subtle Gradient Overlay */}
                     <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-transparent pointer-events-none" />
-
-                    {/* Category Pill Tag (from Admin) */}
-                    {blog.category && (
-                      <span className="absolute top-2 left-2 bg-black/80 border border-white/15 text-white text-[9px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider shadow-xs">
-                        {blog.category}
-                      </span>
-                    )}
                   </SmartLink>
 
                   {/* Body Content - Compact Padding */}

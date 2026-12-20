@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { TrendingUp, Coins, CheckCircle2, AlertCircle } from 'lucide-react';
+import { TrendingUp, Coins, CheckCircle2, AlertCircle } from '../common/icons';
 import { getMatchOdds, getMatchSettledOdds } from '../../services/cricketApi';
 import type { MatchOddsResponse, SettledOddsResponse } from '../../types';
 
