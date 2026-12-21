@@ -341,7 +341,7 @@ export default function NewsArchivePage({ mode }: NewsArchivePageProps) {
                         <span>{formatBlogDate(leadStory.published_at)}</span>
                         <span className="text-gray-300">•</span>
                         <span className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">
-                          Big X Wire
+                          Big X News
                         </span>
                       </div>
 
@@ -507,7 +507,7 @@ export default function NewsArchivePage({ mode }: NewsArchivePageProps) {
 
                         <div className="mt-2 pt-1.5 border-t border-gray-100 flex items-center justify-between text-[10px]">
                           <span className="font-semibold text-gray-400 uppercase tracking-wider">
-                            Big X Wire
+                            Big X News
                           </span>
 
                           <SmartLink

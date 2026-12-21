@@ -522,7 +522,7 @@ export default function Header() {
                       {b.title}
                     </p>
                     <p className="text-[10px] text-gray-400 mt-0.5 truncate">
-                      {b.category || 'Big X Wire'}
+                      {b.category || 'Big X News'}
                     </p>
                   </div>
                   <ArrowUpRight className="w-3.5 h-3.5 text-gray-400 group-hover:text-red-600 shrink-0" />
@@ -810,9 +810,9 @@ export default function Header() {
               </span>
               <div className="space-y-0.5">
                 {[
-                  { label: 'Cricket', href: '/', icon: CricketBat },
+                  { label: 'Home', href: '/', icon: CricketBat },
                   { label: 'Live Scorecard', href: '/fixtures', icon: Radio, live: true },
-                  { label: 'International Center', href: '/sports/international', icon: Globe },
+                  { label: 'International Cricket', href: '/sports/international', icon: Globe },
                   { label: 'Cricket Series', href: '/series', icon: Calendar },
                   { label: 'IPL', href: '/sports/ipl', icon: Trophy },
                   { label: 'BBL', href: '/sports/bbl', icon: Flash },

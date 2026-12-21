@@ -240,7 +240,7 @@ export default function BlogCarouselSection({
 
                     <div className="mt-2 pt-2 border-t border-gray-100 flex items-center justify-between text-[10px]">
                       <span className="font-semibold text-gray-600 uppercase tracking-wider">
-                        Big X Wire
+                        Big X News
                       </span>
 
                       <SmartLink

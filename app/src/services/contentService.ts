@@ -850,7 +850,7 @@ export function isCricketRelatedBlog(blog: Pick<Blog, 'category' | 'title' | 'de
   }
 
   const explicitCricketCategoryPattern =
-    /\b(cricket|ipl|wpl|bbl|wbbl|psl|sa20|cpl|ilt20|bpl|lpl|mlc|bcci|team\s*india|india|match\s*analysis|icc|t20|odi|test|ashes|world\s*cup|champions\s*trophy|bgt|ranji|smat)\b/i;
+    /\b(cricket|ipl\d*|wpl\d*|bbl\d*|wbbl\d*|psl\d*|sa[\s-]*20|cpl|il[\s-]*t[\s-]*20|international\s*league\s*t[\s-]*20|bpl\d*|lpl\d*|mlc|bcci|team\s*india|india|match\s*analysis|icc|t[\s-]*20i?|odi|test|ashes|world\s*cup|champions\s*trophy|bgt|ranji|smat|the\s*hundred)\b/i;
 
   if (explicitCricketCategoryPattern.test(category)) {
     return true;
@@ -861,7 +861,7 @@ export function isCricketRelatedBlog(blog: Pick<Blog, 'category' | 'title' | 'de
     return false;
   }
 
-  return /\b(cricket|ipl|wpl|bbl|wbbl|psl|odi|t20i?|test\s*(?:match|series|championship)|wicket|wickets|innings|batter|batsman|bowler|batting|bowling|century|fifty|bcci|icc|world\s*cup|champions\s*trophy|ashes|ind\s*vs|stadium|pitch|squad|playing\s*xi|virat|kohli|rohit|dhoni|bumrah|gill|pant|hardik|surya)\b/i.test(
+  return /\b(cricket|ipl\d*|wpl\d*|bbl\d*|wbbl\d*|psl\d*|sa[\s-]*20|cpl|il[\s-]*t[\s-]*20|international\s*league\s*t[\s-]*20|bpl\d*|lpl\d*|mlc|odi|t[\s-]*20i?|test\s*(?:match|series|championship)|wicket|wickets|innings|batter|batsman|bowler|batting|bowling|century|fifty|bcci|icc|world\s*cup|champions\s*trophy|ashes|ind\s*vs|stadium|pitch|squad|playing\s*xi|virat|kohli|rohit|dhoni|bumrah|gill|pant|hardik|surya)\b/i.test(
     content
   );
 }
