@@ -850,7 +850,7 @@ export function isCricketRelatedBlog(blog: Pick<Blog, 'category' | 'title' | 'de
   }
 
   const explicitCricketCategoryPattern =
-    /\b(cricket|ipl|wpl|bbl|wbbl|psl|sa20|cpl|ilt20|bpl|lpl|mlc|team\s*india|india|match\s*analysis|icc|t20|odi|test|ashes|world\s*cup|champions\s*trophy|bgt|ranji|smat)\b/i;
+    /\b(cricket|ipl|wpl|bbl|wbbl|psl|sa20|cpl|ilt20|bpl|lpl|mlc|bcci|team\s*india|india|match\s*analysis|icc|t20|odi|test|ashes|world\s*cup|champions\s*trophy|bgt|ranji|smat)\b/i;
 
   if (explicitCricketCategoryPattern.test(category)) {
     return true;

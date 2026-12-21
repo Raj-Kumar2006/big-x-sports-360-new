@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback, useRef } from 'react';
+import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { Pencil, Trash2, X, FileText, ExternalLink, Search, UploadCloud, CheckCircle2 } from '../../components/common/icons';
 import {
   AdminPageHero,
@@ -18,6 +18,7 @@ import {
   uploadImage,
   peekContentCache,
 } from '../../services/contentService';
+import { buildUniqueCategories } from '../../components/common/FilterTabsBar';
 import type { Blog } from '../../types';
 
 interface BlogFormData {
@@ -40,17 +41,33 @@ const emptyForm: BlogFormData = {
   published: true,
 };
 
-const BLOG_CATEGORIES = [
+const DEFAULT_BLOG_CATEGORIES = [
   'Cricket',
+  'International Cricket',
   'IPL',
+  'WPL',
+  'BBL',
+  'PSL',
+  'BCCI',
+  'ICC',
   'Team India',
   'Match Analysis',
+  'World Cup',
+  'Champions Trophy',
+  'T20',
+  'ODI',
+  'Test',
   'Stadiums',
   'Young Talent',
-  'International',
   'Football',
-  'Other / Custom',
+  'Tennis',
+  'Hockey',
+  'Kabaddi',
+  'Badminton',
+  'Other Sports',
 ];
+
+const CUSTOM_CATEGORY_OPTION = 'Other / Custom';
 
 export default function AdminBlogsPage() {
   const toast = useToast();
@@ -125,17 +142,27 @@ export default function AdminBlogsPage() {
     setAddUrlMode(true);
   };
 
+  const availableCategories = useMemo(() => {
+    const merged = buildUniqueCategories('__all__', [
+      ...DEFAULT_BLOG_CATEGORIES,
+      ...blogs.map((b) => b.category),
+    ]).filter((c) => c !== '__all__' && c.toLowerCase() !== CUSTOM_CATEGORY_OPTION.toLowerCase());
+    return [...merged, CUSTOM_CATEGORY_OPTION];
+  }, [blogs]);
+
   const openEditModal = (blog: Blog) => {
     setEditingId(blog.id);
-    const cat = blog.category || 'Cricket';
-    const isPreset = BLOG_CATEGORIES.filter((c) => c !== 'Other / Custom').includes(cat);
+    const cat = (blog.category || 'Cricket').trim();
+    const matchedPreset = availableCategories.find(
+      (c) => c !== CUSTOM_CATEGORY_OPTION && c.toLowerCase() === cat.toLowerCase()
+    );
     setForm({
       original_url: blog.original_url,
       title: blog.title,
       description: blog.description || '',
       thumbnail_url: blog.thumbnail_url || '',
-      category: isPreset ? cat : 'Other / Custom',
-      custom_category: isPreset ? '' : cat,
+      category: matchedPreset ?? CUSTOM_CATEGORY_OPTION,
+      custom_category: matchedPreset ? '' : cat,
       published: blog.published,
     });
     setModalOpen(true);
@@ -604,17 +631,17 @@ export default function AdminBlogsPage() {
                   </label>
                   <span className="text-[11px] text-slate-400">Controls homepage filter tab</span>
                 </div>
-                <div className="grid grid-cols-3 gap-2 mb-2">
-                  {BLOG_CATEGORIES.map((cat) => (
+                <div className="flex flex-wrap gap-1.5 mb-2 max-h-48 overflow-y-auto p-1 -m-1">
+                  {availableCategories.map((cat) => (
                     <button
                       key={cat}
                       type="button"
                       onClick={() => setForm({ ...form, category: cat })}
                       className={cn(
-                        'px-2.5 py-2 rounded-lg text-xs font-medium border text-center transition-all cursor-pointer',
+                        'px-3 py-1.5 rounded-md text-xs font-medium border text-center transition-colors cursor-pointer whitespace-nowrap',
                         form.category === cat
                           ? 'bg-[#dc2626] border-[#dc2626] text-white font-bold'
-                          : 'bg-[#070b14] border-[#1e293b] text-slate-400 hover:text-white hover:border-[#2c3d5c]'
+                          : 'bg-[#070b14] border-[#1e293b] text-slate-300 hover:text-white hover:border-[#2c3d5c]'
                       )}
                     >
                       {cat}
