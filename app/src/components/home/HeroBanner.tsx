@@ -313,7 +313,7 @@ export default function HeroBanner() {
           </div>
         </div>
 
-        {/* Left Circular Navigation Arrow (only if > 1 slide) */}
+        {/* Left Circular Navigation Arrow (placed near edge, away from headline) */}
         {total > 1 && (
           <button
             type="button"
@@ -323,13 +323,13 @@ export default function HeroBanner() {
               prev();
             }}
             aria-label="Previous slide"
-            className="absolute left-1.5 sm:left-4 top-1/2 -translate-y-1/2 w-6 h-6 sm:w-10 sm:h-10 rounded-full bg-black/65 hover:bg-black/90 text-white flex items-center justify-center cursor-pointer transition-[opacity,transform,background-color] duration-200 z-30 opacity-85 sm:opacity-0 sm:group-hover:opacity-100 shadow-md active:scale-95"
+            className="hidden sm:flex absolute left-2 top-1/2 -translate-y-1/2 w-8 h-8 md:w-9 md:h-9 rounded-full bg-black/60 hover:bg-black/90 text-white items-center justify-center cursor-pointer transition-[opacity,transform,background-color] duration-200 z-30 opacity-0 group-hover:opacity-100 shadow-md active:scale-95"
           >
-            <ChevronLeft className="w-3.5 h-3.5 sm:w-6 sm:h-6" />
+            <ChevronLeft className="w-4 h-4 md:w-5 md:h-5" />
           </button>
         )}
 
-        {/* Right Circular Navigation Arrow (only if > 1 slide) */}
+        {/* Right Circular Navigation Arrow (placed near edge, away from headline) */}
         {total > 1 && (
           <button
             type="button"
@@ -339,35 +339,49 @@ export default function HeroBanner() {
               next();
             }}
             aria-label="Next slide"
-            className="absolute right-1.5 sm:right-4 top-1/2 -translate-y-1/2 w-6 h-6 sm:w-10 sm:h-10 rounded-full bg-black/65 hover:bg-black/90 text-white flex items-center justify-center cursor-pointer transition-[opacity,transform,background-color] duration-200 z-30 opacity-85 sm:opacity-0 sm:group-hover:opacity-100 shadow-md active:scale-95"
+            className="hidden sm:flex absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 md:w-9 md:h-9 rounded-full bg-black/60 hover:bg-black/90 text-white items-center justify-center cursor-pointer transition-[opacity,transform,background-color] duration-200 z-30 opacity-0 group-hover:opacity-100 shadow-md active:scale-95"
           >
-            <ChevronRight className="w-3.5 h-3.5 sm:w-6 sm:h-6" />
+            <ChevronRight className="w-4 h-4 md:w-5 md:h-5" />
           </button>
         )}
+      </div>
 
-        {/* Dot Carousel Indicators (only if > 1 slide) */}
-        {total > 1 && (
-          <div className="absolute bottom-1.5 sm:bottom-2.5 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-full bg-black/55 border border-white/10">
+      {/* Carousel Controls Below Banner (never overlaps banner text/STATS) */}
+      {total > 1 && (
+        <div className="flex items-center justify-center gap-3 mt-2">
+          <button
+            type="button"
+            onClick={prev}
+            aria-label="Previous slide"
+            className="sm:hidden w-7 h-7 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-700 flex items-center justify-center cursor-pointer transition"
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-gray-100/90 border border-gray-200/80">
             {Array.from({ length: total }).map((_, idx) => (
               <button
                 key={idx}
                 type="button"
-                onClick={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  setCurrent(idx);
-                }}
+                onClick={() => setCurrent(idx)}
                 aria-label={`Go to slide ${idx + 1}`}
                 className={`rounded-full transition-[width,background-color] duration-200 cursor-pointer ${
                   current === idx
                     ? 'w-4 sm:w-5 h-1.5 sm:h-2 bg-red-600'
-                    : 'w-1.5 sm:w-2 h-1.5 sm:h-2 bg-white/65 hover:bg-white'
+                    : 'w-1.5 sm:w-2 h-1.5 sm:h-2 bg-gray-300 hover:bg-gray-500'
                 }`}
               />
             ))}
           </div>
-        )}
-      </div>
+          <button
+            type="button"
+            onClick={next}
+            aria-label="Next slide"
+            className="sm:hidden w-7 h-7 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-700 flex items-center justify-center cursor-pointer transition"
+          >
+            <ChevronRight className="w-4 h-4" />
+          </button>
+        </div>
+      )}
     </div>
   );
 }

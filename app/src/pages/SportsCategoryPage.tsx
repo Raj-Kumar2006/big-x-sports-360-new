@@ -19,6 +19,7 @@ import MatchScoreCard from '../components/common/MatchScoreCard';
 import PageHeroHeader from '../components/common/PageHeroHeader';
 import YouTubePlayLogo from '../components/common/YouTubePlayLogo';
 import SmartLink from '../components/common/SmartLink';
+import { normalizeBblSeasonLabel } from '../lib/cricketUtils';
 import type { Blog, Video } from '../types';
 
 const CRICKET_MATCH_SLUGS = new Set(['cricket', 'ipl', 'international', 'bbl']);
@@ -27,7 +28,7 @@ function formatCategoryDisplayName(slug?: string): string {
   if (!slug) return 'Sports';
   const upperMap: Record<string, string> = {
     ipl: 'IPL',
-    bbl: 'BBL',
+    bbl: 'BBL 2026–27',
   };
   if (upperMap[slug.toLowerCase()]) return upperMap[slug.toLowerCase()];
   return slug
@@ -221,26 +222,54 @@ export default function SportsCategoryPage() {
   const showMatches = sortedMatches.length > 0 && (activeSection === 'all' || activeSection === 'matches');
   const showBlogs = blogs.length > 0 && (activeSection === 'all' || activeSection === 'blogs');
   const showVideos = videos.length > 0 && (activeSection === 'all' || activeSection === 'videos');
+  const isCricketSlug = CRICKET_MATCH_SLUGS.has((slug || '').toLowerCase());
+  const liveCount = sortedMatches.filter((m) => Number(m.status) === 3 || Boolean(m.is_live)).length;
+  const upcomingCount = sortedMatches.filter((m) => Number(m.status) === 1 || Boolean(m.is_upcoming)).length;
+  const completedCount = sortedMatches.filter((m) => Number(m.status) === 2).length;
+  const matchCountSummary =
+    sortedMatches.length > 0
+      ? `${sortedMatches.length} Matches (${[
+          liveCount ? `${liveCount} Live` : '',
+          upcomingCount ? `${upcomingCount} Upcoming` : '',
+          completedCount ? `${completedCount} Completed` : '',
+        ]
+          .filter(Boolean)
+          .join(' · ')})`
+      : null;
 
   return (
     <div className="min-h-screen bg-[#f8fafc] py-5 sm:py-6">
       <div className="max-w-[1480px] mx-auto px-3 sm:px-5 lg:px-6 space-y-6">
         <PageHeroHeader
-          badge={`${sportName} Arena`}
-          title={sportName}
+          badge={isCricketSlug ? `${sportName} Arena` : `${sportName} · Editorial Coverage`}
+          title={normalizeBblSeasonLabel(sportName)}
           accentWord="Center"
-          subtitle={`Live scores, upcoming fixtures, match stories and video highlights curated for ${sportName}.`}
+          subtitle={
+            isCricketSlug
+              ? `Live scores, fixtures, match stories and video highlights curated for ${normalizeBblSeasonLabel(sportName)}.`
+              : `Curated articles and video highlights for ${sportName}. Live score coverage is currently available for cricket.`
+          }
           rightSlot={
             <div className="flex flex-wrap items-center gap-2">
-              <span className="px-3 py-1.5 rounded-md bg-white/10 border border-white/10 text-xs font-bold text-slate-200 font-numeric">
-                {sortedMatches.length} Matches
-              </span>
-              <span className="px-3 py-1.5 rounded-md bg-white/10 border border-white/10 text-xs font-bold text-slate-200 font-numeric">
-                {blogs.length} Stories
-              </span>
-              <span className="px-3 py-1.5 rounded-md bg-white/10 border border-white/10 text-xs font-bold text-slate-200 font-numeric">
-                {videos.length} Videos
-              </span>
+              {matchCountSummary ? (
+                <span className="px-3 py-1.5 rounded-md bg-white/10 border border-white/10 text-xs font-bold text-slate-200 font-numeric">
+                  {matchCountSummary}
+                </span>
+              ) : isCricketSlug ? (
+                <span className="px-3 py-1.5 rounded-md bg-white/10 border border-white/10 text-xs font-bold text-slate-200">
+                  Fixtures not announced yet
+                </span>
+              ) : null}
+              {blogs.length > 0 && (
+                <span className="px-3 py-1.5 rounded-md bg-white/10 border border-white/10 text-xs font-bold text-slate-200 font-numeric">
+                  {blogs.length} {blogs.length === 1 ? 'Story' : 'Stories'}
+                </span>
+              )}
+              {videos.length > 0 && (
+                <span className="px-3 py-1.5 rounded-md bg-white/10 border border-white/10 text-xs font-bold text-slate-200 font-numeric">
+                  {videos.length} {videos.length === 1 ? 'Video' : 'Videos'}
+                </span>
+              )}
             </div>
           }
           bottomSlot={

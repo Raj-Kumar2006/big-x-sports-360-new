@@ -11,6 +11,11 @@ import {
 import TeamFlag from '../components/common/TeamFlag';
 import MatchScoreCard from '../components/common/MatchScoreCard';
 import { buildPlayerProfilePath } from '../lib/playerLinks';
+import {
+  extractSafeArray,
+  formatStatValue,
+  normalizeBblSeasonLabel,
+} from '../lib/cricketUtils';
 import PageHeroHeader from '../components/common/PageHeroHeader';
 import type {
   Competition,
@@ -20,6 +25,133 @@ import type {
 
 type CompStatus = 'live' | 'fixture' | 'result';
 type DetailTab = 'matches' | 'squads' | 'stats';
+
+function getLeaderboardMetricConfig(statType: string): {
+  label: string;
+  getValue: (row: any) => string;
+  secondaryLabel: string;
+  getSecondary: (row: any) => string;
+} {
+  const key = statType.toLowerCase();
+  if (key.includes('most_fours') || key.includes('most_4')) {
+    return {
+      label: '4s',
+      getValue: (r) => formatStatValue(r.run4 ?? r.fours ?? r.four),
+      secondaryLabel: 'Runs',
+      getSecondary: (r) => formatStatValue(r.runs),
+    };
+  }
+  if (key.includes('most_sixes') || key.includes('most_6')) {
+    return {
+      label: '6s',
+      getValue: (r) => formatStatValue(r.run6 ?? r.sixes ?? r.six),
+      secondaryLabel: 'Runs',
+      getSecondary: (r) => formatStatValue(r.runs),
+    };
+  }
+  if (key.includes('fifties') || key.includes('50')) {
+    return {
+      label: '50s',
+      getValue: (r) => formatStatValue(r.run50 ?? r.fifties),
+      secondaryLabel: 'Runs',
+      getSecondary: (r) => formatStatValue(r.runs),
+    };
+  }
+  if (key.includes('hundreds') || key.includes('centuries') || key.includes('100')) {
+    return {
+      label: '100s',
+      getValue: (r) => formatStatValue(r.run100 ?? r.hundreds),
+      secondaryLabel: 'Runs',
+      getSecondary: (r) => formatStatValue(r.runs),
+    };
+  }
+  if (key.includes('highest_score') || key.includes('best_score')) {
+    return {
+      label: 'HS',
+      getValue: (r) => formatStatValue(r.highest ?? r.hs),
+      secondaryLabel: 'Runs',
+      getSecondary: (r) => formatStatValue(r.runs),
+    };
+  }
+  if (key.includes('strike_rate') && key.startsWith('batting')) {
+    return {
+      label: 'SR',
+      getValue: (r) => formatStatValue(r.strike ?? r.sr),
+      secondaryLabel: 'Runs',
+      getSecondary: (r) => formatStatValue(r.runs),
+    };
+  }
+  if (key.includes('average') && key.startsWith('batting')) {
+    return {
+      label: 'Avg',
+      getValue: (r) => formatStatValue(r.average ?? r.avg),
+      secondaryLabel: 'Runs',
+      getSecondary: (r) => formatStatValue(r.runs),
+    };
+  }
+  if (key.includes('economy') || key.includes('econ')) {
+    return {
+      label: 'Econ',
+      getValue: (r) => formatStatValue(r.econ ?? r.economy),
+      secondaryLabel: 'Wkts',
+      getSecondary: (r) => formatStatValue(r.wickets),
+    };
+  }
+  if (key.includes('best_bowling') || key.includes('bbi')) {
+    return {
+      label: 'BBI',
+      getValue: (r) => formatStatValue(r.bestinning ?? r.bbi),
+      secondaryLabel: 'Wkts',
+      getSecondary: (r) => formatStatValue(r.wickets),
+    };
+  }
+  if (key.includes('four_wicket') || key.includes('4w')) {
+    return {
+      label: '4w',
+      getValue: (r) => formatStatValue(r.wicket4i ?? r.four_wickets),
+      secondaryLabel: 'Wkts',
+      getSecondary: (r) => formatStatValue(r.wickets),
+    };
+  }
+  if (key.includes('five_wicket') || key.includes('5w')) {
+    return {
+      label: '5w',
+      getValue: (r) => formatStatValue(r.wicket5i ?? r.five_wickets),
+      secondaryLabel: 'Wkts',
+      getSecondary: (r) => formatStatValue(r.wickets),
+    };
+  }
+  if (key.includes('strike_rate') && key.startsWith('bowling')) {
+    return {
+      label: 'SR',
+      getValue: (r) => formatStatValue(r.strike ?? r.sr),
+      secondaryLabel: 'Wkts',
+      getSecondary: (r) => formatStatValue(r.wickets),
+    };
+  }
+  if (key.includes('average') && key.startsWith('bowling')) {
+    return {
+      label: 'Avg',
+      getValue: (r) => formatStatValue(r.average ?? r.avg),
+      secondaryLabel: 'Wkts',
+      getSecondary: (r) => formatStatValue(r.wickets),
+    };
+  }
+  if (key.startsWith('bowling')) {
+    return {
+      label: 'Wkts',
+      getValue: (r) => formatStatValue(r.wickets),
+      secondaryLabel: 'Econ',
+      getSecondary: (r) => formatStatValue(r.econ),
+    };
+  }
+  return {
+    label: 'Runs',
+    getValue: (r) => formatStatValue(r.runs),
+    secondaryLabel: 'SR',
+    getSecondary: (r) => formatStatValue(r.strike),
+  };
+}
 
 function formatSeriesDateSpan(start?: string, end?: string): string {
   const fmt = (raw?: string, includeYear = false) => {
@@ -71,6 +203,7 @@ export default function CompetitionsPage() {
   const [statRows, setStatRows] = useState<any[]>([]);
   const [detailTab, setDetailTab] = useState<DetailTab>('matches');
   const [detailLoading, setDetailLoading] = useState(false);
+  const [detailCountsLoaded, setDetailCountsLoaded] = useState(false);
   const [statsLoading, setStatsLoading] = useState(false);
   const navigate = useNavigate();
 
@@ -104,10 +237,12 @@ export default function CompetitionsPage() {
   useEffect(() => {
     if (!selectedCid) {
       setCompInfo(null);
+      setDetailCountsLoaded(false);
       return;
     }
     let active = true;
     setDetailLoading(true);
+    setDetailCountsLoaded(false);
     setDetailTab(
       tabParam === 'stats' || tabParam === 'squads' || tabParam === 'matches'
         ? tabParam
@@ -123,8 +258,9 @@ export default function CompetitionsPage() {
       .then(([infoRes, matchesRes, squadsRes, statsRes]) => {
         if (!active) return;
         setCompInfo(infoRes.status === 'fulfilled' ? infoRes.value : null);
-        setMatches(matchesRes.status === 'fulfilled' ? matchesRes.value?.items || [] : []);
-        setSquads(squadsRes.status === 'fulfilled' ? squadsRes.value?.squads || [] : []);
+        setMatches(matchesRes.status === 'fulfilled' ? extractSafeArray(matchesRes.value, ['items', 'matches']) : []);
+        setSquads(squadsRes.status === 'fulfilled' ? extractSafeArray(squadsRes.value, ['squads', 'items']) : []);
+        setDetailCountsLoaded(true);
         if (statsRes.status === 'fulfilled' && statsRes.value) {
           setStatTypes(statsRes.value.stat_types || []);
           const firstGroup = statsRes.value.stat_types?.[0];
@@ -177,11 +313,11 @@ export default function CompetitionsPage() {
       <div className="max-w-[1480px] mx-auto px-3 sm:px-5 lg:px-6 space-y-5">
         <PageHeroHeader
           badge={selectedCid ? compInfo?.game_format || compInfo?.category || 'Tournament Hub' : 'Tournaments & Tours'}
-          title={selectedCid && compInfo ? compInfo.title : 'Cricket Series'}
+          title={selectedCid && compInfo ? normalizeBblSeasonLabel(compInfo.title) : 'Cricket Series'}
           accentWord={selectedCid ? undefined : '& Tournaments'}
           subtitle={
             selectedCid && compInfo
-              ? `Season ${compInfo.season || 'Current'} • ${compInfo.total_matches || matches.length} scheduled matches • Complete fixtures, squads & leaderboards.`
+              ? `Season ${compInfo.season || 'Current'} • ${compInfo.total_matches || (detailCountsLoaded ? matches.length : '—')} scheduled matches • Complete fixtures, squads & leaderboards.`
               : 'Browse live international tours, T20 leagues, full team squads and series leaderboards.'
           }
           onBack={selectedCid ? () => setSearchParams({}) : undefined}
@@ -237,8 +373,8 @@ export default function CompetitionsPage() {
             selectedCid ? (
               <div className="flex flex-wrap items-center gap-2">
                 {[
-                  { id: 'matches', label: `Matches (${displayedMatches.length})`, icon: Calendar },
-                  { id: 'squads', label: `Squads (${squads.length})`, icon: Users },
+                  { id: 'matches', label: detailCountsLoaded ? `Matches (${displayedMatches.length})` : 'Matches', icon: Calendar },
+                  { id: 'squads', label: detailCountsLoaded ? `Squads (${squads.length})` : 'Squads', icon: Users },
                   { id: 'stats', label: 'Series Leaderboards', icon: BarChart3 },
                 ].map((tab) => {
                   const Icon = tab.icon;
@@ -408,7 +544,9 @@ export default function CompetitionsPage() {
                       <AlertCircle className="w-6 h-6 text-gray-300 mx-auto mb-2" />
                       No leaderboard records returned for this statistic category yet.
                     </div>
-                  ) : (
+                  ) : (() => {
+                    const metric = getLeaderboardMetricConfig(selectedStatType);
+                    return (
                     <div className="overflow-x-auto">
                       <table className="w-full text-xs sm:text-sm text-left">
                         <thead>
@@ -417,12 +555,8 @@ export default function CompetitionsPage() {
                             <th className="py-2.5 pr-3">Player</th>
                             <th className="py-2.5 pr-3">Team</th>
                             <th className="py-2.5 px-2 text-right">Mat</th>
-                            <th className="py-2.5 px-2 text-right">
-                              {selectedStatType.startsWith('bowling') ? 'Wkts' : 'Runs'}
-                            </th>
-                            <th className="py-2.5 px-2 text-right">
-                              {selectedStatType.startsWith('bowling') ? 'Econ' : 'SR'}
-                            </th>
+                            <th className="py-2.5 px-2 text-right">{metric.label}</th>
+                            <th className="py-2.5 px-2 text-right">{metric.secondaryLabel}</th>
                             <th className="py-2.5 pl-2 text-right">Avg</th>
                           </tr>
                         </thead>
@@ -464,22 +598,23 @@ export default function CompetitionsPage() {
                               <td className="py-3 pr-3 font-bold text-gray-600 text-xs">
                                 {row.team?.abbr || row.team?.title || '—'}
                               </td>
-                              <td className="py-3 px-2 text-right font-numeric text-gray-600">{row.matches ?? '—'}</td>
+                              <td className="py-3 px-2 text-right font-numeric text-gray-600">{formatStatValue(row.matches)}</td>
                               <td className="py-3 px-2 text-right font-extrabold text-red-600 font-numeric">
-                                {selectedStatType.startsWith('bowling') ? (row.wickets ?? '—') : (row.runs ?? '—')}
+                                {metric.getValue(row)}
                               </td>
                               <td className="py-3 px-2 text-right font-numeric text-gray-700">
-                                {selectedStatType.startsWith('bowling') ? (row.econ ?? '—') : (row.strike ?? '—')}
+                                {metric.getSecondary(row)}
                               </td>
                               <td className="py-3 pl-2 text-right font-numeric text-gray-700">
-                                {row.average ?? '—'}
+                                {formatStatValue(row.average)}
                               </td>
                             </tr>
                           ))}
                         </tbody>
                       </table>
                     </div>
-                  )}
+                    );
+                  })()}
                 </div>
               )}
             </div>
@@ -511,8 +646,9 @@ export default function CompetitionsPage() {
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
             {filteredCompetitions.map((comp) => {
               const statusLower = String(comp.status || '').toLowerCase();
-              const isLiveComp = statusLower === 'live';
+              const isOngoingSeries = statusLower === 'live';
               const isUpcomingComp = statusLower === 'fixture' || statusLower === 'upcoming';
+              const hasActiveLiveMatch = Boolean((comp as any).live_match_count > 0 || (comp as any).has_live_match);
               const formatLabel = (
                 comp.game_format ||
                 comp.match_format ||
@@ -540,10 +676,14 @@ export default function CompetitionsPage() {
                       )}
                     </p>
 
-                    {isLiveComp ? (
+                    {hasActiveLiveMatch ? (
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9.5px] font-bold uppercase tracking-wider text-white bg-[#0f7b3f] shrink-0">
                         <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
                         LIVE
+                      </span>
+                    ) : isOngoingSeries ? (
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200/80 shrink-0">
+                        Ongoing
                       </span>
                     ) : isUpcomingComp ? (
                       <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold text-[#1e40af] bg-[#eef2f8] shrink-0">
@@ -559,7 +699,7 @@ export default function CompetitionsPage() {
                   {/* Middle: Series Title + Clean Metadata */}
                   <div className="space-y-1.5">
                     <h2 className="text-[15px] font-extrabold text-gray-950 group-hover/series:text-red-600 transition-colors line-clamp-2 leading-snug tracking-tight">
-                      {comp.title}
+                      {normalizeBblSeasonLabel(comp.title)}
                     </h2>
 
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-gray-500 font-numeric">

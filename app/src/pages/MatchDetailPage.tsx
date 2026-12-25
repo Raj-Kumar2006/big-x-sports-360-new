@@ -28,6 +28,12 @@ import { buildPlayerProfilePath } from '../lib/playerLinks';
 import MatchStatsChartsPanel from '../components/match/MatchStatsChartsPanel';
 import MatchInfoTabPanel from '../components/match/MatchInfoTabPanel';
 import { MatchOddsCompactCard } from '../components/match/MatchOddsPanel';
+import {
+  formatRunRate,
+  formatTargetLabel,
+  getPlayerInitials,
+  IS_MATCH_ODDS_ENABLED,
+} from '../lib/cricketUtils';
 import LiveEventCelebration, { type LiveCelebrationEvent } from '../components/match/LiveEventCelebration';
 import type {
   FullMatchData,
@@ -608,7 +614,7 @@ export default function MatchDetailPage() {
     };
 
     const sub = subscribeToMatchLiveStream(matchId, matchLiveStatus, {
-      onOddsUpdate: (odds) => setStreamOdds(odds),
+      onOddsUpdate: IS_MATCH_ODDS_ENABLED ? (odds) => setStreamOdds(odds) : undefined,
       onBallEvent: () => triggerFastScoreSync(),
       onReconnect: () => triggerFastScoreSync(),
       onPushPayload: (payload) => {
@@ -685,9 +691,32 @@ export default function MatchDetailPage() {
       ? inningCommentaries
       : liveLatestCommentaries;
 
-  const wicketsCount = useMemo(() => {
-    return allCommentaries.filter(isWicketEvent).length;
+  const realDeliveriesCount = useMemo(() => {
+    return allCommentaries.filter(isRealDelivery).length;
   }, [allCommentaries]);
+
+  const wicketsCount = useMemo(() => {
+    const commWickets = allCommentaries.filter(isWicketEvent).length;
+    const scInnings = data?.scorecard?.innings || [];
+    if (selectedCommInning) {
+      const matchedInn = scInnings.find(
+        (inn) => String(inn.number || inn.iid || '') === String(selectedCommInning)
+      );
+      const innWkts = matchedInn
+        ? Number(matchedInn.scores_full?.match(/\/(\d+)/)?.[1] ?? matchedInn.scores?.match(/\/(\d+)/)?.[1] ?? NaN)
+        : NaN;
+      if (Number.isFinite(innWkts) && innWkts > commWickets) return innWkts;
+    } else if (scInnings.length > 0) {
+      const latestInn = scInnings[scInnings.length - 1];
+      const latestWkts = Number(
+        latestInn?.scores_full?.match(/\/(\d+)/)?.[1] ??
+        latestInn?.scores?.match(/\/(\d+)/)?.[1] ??
+        NaN
+      );
+      if (Number.isFinite(latestWkts) && latestWkts > commWickets) return latestWkts;
+    }
+    return commWickets;
+  }, [allCommentaries, data?.scorecard?.innings, selectedCommInning]);
 
   const boundariesCount = useMemo(() => {
     return allCommentaries.filter((c) => c.four || c.six || c.run === 4 || c.run === 6).length;
@@ -1159,14 +1188,32 @@ export default function MatchDetailPage() {
               <div className="flex items-center gap-2 text-xs font-numeric flex-wrap">
                 <div className="bg-white/10 backdrop-blur-xs px-2.5 py-1 rounded-lg border border-white/10 flex items-center gap-1.5">
                   <span className="text-[10px] text-gray-300 font-bold uppercase">CRR</span>
-                  <span className="font-black text-emerald-400">{live.live_score?.runrate || '—'}</span>
+                  <span className="font-black text-emerald-400">
+                    {formatRunRate(live.live_score?.runs, live.live_score?.overs) !== '—'
+                      ? formatRunRate(live.live_score?.runs, live.live_score?.overs)
+                      : (live.live_score?.runrate || '—')}
+                  </span>
                 </div>
-                {Boolean(live.live_score?.target && Number(live.live_score.target) > 0) && (
-                  <div className="bg-white/10 backdrop-blur-xs px-2.5 py-1 rounded-lg border border-white/10 flex items-center gap-1.5">
-                    <span className="text-[10px] text-gray-300 font-bold uppercase">Target</span>
-                    <span className="font-black text-amber-400">{live.live_score?.target}</span>
-                  </div>
-                )}
+                {Boolean(live.live_score?.target && Number(live.live_score.target) > 0) && (() => {
+                  const targetLabel = formatTargetLabel({
+                    target: live.live_score?.target,
+                    revisedOvers: (match as any)?.revised_overs || (live.live_score as any)?.revised_overs || (match as any)?.dls_overs,
+                    dls: (match as any)?.dls || (live.live_score as any)?.dls || (match as any)?.is_dls,
+                    method: (match as any)?.method || (live.live_score as any)?.method,
+                    statusNote: match?.status_note,
+                    resultText: (match as any)?.result,
+                  });
+                  return (
+                    <div className="bg-white/10 backdrop-blur-xs px-2.5 py-1 rounded-lg border border-white/10 flex items-center gap-1.5">
+                      <span className="text-[10px] text-gray-300 font-bold uppercase">
+                        {targetLabel.toLowerCase().includes('dls') ? 'Target (DLS)' : targetLabel.toLowerCase().includes('revised') ? 'Revised Target' : 'Target'}
+                      </span>
+                      <span className="font-black text-amber-400" title={targetLabel}>
+                        {targetLabel.replace(/^(Target|Revised target)\s+/i, '')}
+                      </span>
+                    </div>
+                  );
+                })()}
                 {Boolean(live.live_score?.required_runrate && String(live.live_score.required_runrate).trim().length > 0) && (
                   <div className="bg-white/10 backdrop-blur-xs px-2.5 py-1 rounded-lg border border-white/10 flex items-center gap-1.5">
                     <span className="text-[10px] text-gray-300 font-bold uppercase">RRR</span>
@@ -1451,7 +1498,7 @@ export default function MatchDetailPage() {
         {/* ============================================================ */}
         {/* COMPACT INLINE MATCH ODDS & WIN PROBABILITY BAR (Live Only)  */}
         {/* ============================================================ */}
-        {isLive && (
+        {IS_MATCH_ODDS_ENABLED && isLive && (
           <MatchOddsCompactCard
             odds={streamOdds}
             teamALabel={match.teama?.short_name || 'Team A'}
@@ -1528,12 +1575,8 @@ export default function MatchDetailPage() {
                     onClick={() => motmId && handleOpenPlayerStats(motmId, motmName)}
                     className="bg-white border border-gray-200 rounded-md p-3 sm:p-4 shadow-xs flex items-center gap-3.5 cursor-pointer hover:border-red-300 transition-all group"
                   >
-                    <div className="w-12 h-12 rounded-md bg-slate-100 border border-gray-200 overflow-hidden flex items-center justify-center shrink-0">
-                      <img
-                        src={`https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(motmName)}`}
-                        alt={motmName}
-                        className="w-full h-full object-cover"
-                      />
+                    <div className="w-12 h-12 rounded-md bg-gradient-to-br from-[#0f172a] to-slate-800 border border-slate-700 text-white flex items-center justify-center font-extrabold text-sm shrink-0 select-none">
+                      {getPlayerInitials(motmName)}
                     </div>
                     <div className="min-w-0 flex-1">
                       <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">
@@ -1818,7 +1861,7 @@ export default function MatchDetailPage() {
                   <span>All Balls</span>
                   <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-extrabold font-numeric ${commentaryFilter === 'all' ? 'bg-gray-800 text-gray-200' : 'bg-gray-200/80 text-gray-600'
                     }`}>
-                    {allCommentaries.length}
+                    {realDeliveriesCount}
                   </span>
                 </button>
                 <button

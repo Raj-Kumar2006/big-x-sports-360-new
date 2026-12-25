@@ -15,6 +15,7 @@ import {
   isCricketRelatedBlog,
   peekContentCache,
 } from '../services/contentService';
+import { formatAccurateRelativeTime } from '../lib/cricketUtils';
 import type { Blog } from '../types';
 
 const FALLBACK_BLOG_IMAGE =
@@ -38,20 +39,7 @@ function formatBlogDate(dateStr?: string | null): string {
 }
 
 function formatRelativeOrShortDate(dateStr?: string | null): string {
-  if (!dateStr) return 'Recent';
-  const parsed = new Date(dateStr);
-  if (Number.isNaN(parsed.getTime())) return 'Recent';
-  const diffMs = Date.now() - parsed.getTime();
-  const diffHrs = Math.floor(diffMs / 3600000);
-  if (diffHrs >= 0 && diffHrs < 1) return 'Just now';
-  if (diffHrs >= 1 && diffHrs < 24) return `${diffHrs}h ago`;
-  const diffDays = Math.floor(diffHrs / 24);
-  if (diffDays === 1) return 'Yesterday';
-  if (diffDays > 1 && diffDays < 7) return `${diffDays}d ago`;
-  return parsed.toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-  });
+  return formatAccurateRelativeTime(dateStr);
 }
 
 export default function NewsArchivePage({ mode }: NewsArchivePageProps) {
@@ -64,6 +52,21 @@ export default function NewsArchivePage({ mode }: NewsArchivePageProps) {
   const [loading, setLoading] = useState(() => blogs.length === 0);
   const [searchQuery, setSearchQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState<string>(allLabel);
+  const [, setTimeTick] = useState(0);
+
+  // Periodically refresh relative publication time labels (Issue 31)
+  useEffect(() => {
+    const bump = () => setTimeTick((t) => t + 1);
+    const interval = setInterval(bump, 60_000);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') bump();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, []);
 
   const loadBlogs = useCallback(() => {
     void getPublishedBlogs()

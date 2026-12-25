@@ -834,7 +834,10 @@ export async function getPublishedBlogs(): Promise<Blog[]> {
         .order('published_at', { ascending: false });
 
       if (error) throw error;
-      return Array.isArray(data) ? data : [];
+      // Filter out any accidental placeholder posts like "BLOG COMING SOON" (Issue 32)
+      return Array.isArray(data)
+        ? data.filter((b) => !/\bcoming\s+soon\b/i.test(String(b?.title || '')))
+        : [];
     },
     []
   );
@@ -866,12 +869,46 @@ export function isCricketRelatedBlog(blog: Pick<Blog, 'category' | 'title' | 'de
   );
 }
 
+function matchesCategorySlug(
+  itemCategory: string | undefined | null,
+  itemTitle: string | undefined | null,
+  targetSlug: string
+): boolean {
+  const cat = (itemCategory || '').trim().toLowerCase();
+  const title = (itemTitle || '').trim().toLowerCase();
+  const slug = targetSlug.trim().toLowerCase().replace(/-/g, ' ');
+
+  if (!slug || slug === 'all' || slug === 'all stories' || slug === 'all videos') return true;
+  if (cat === slug) return true;
+
+  if (slug === 'international' || slug === 'international cricket') {
+    return (
+      cat.includes('international') ||
+      cat.includes('team india') ||
+      cat === 'india' ||
+      cat === 'icc' ||
+      cat === 'odi' ||
+      cat === 'test' ||
+      cat === 't20i' ||
+      /\b(odi|t20i|test match|test series|world cup|champions trophy|asia cup|international)\b/i.test(title)
+    );
+  }
+  if (slug === 'ipl') {
+    return /\bipl\b|indian premier league/i.test(cat) || /\bipl\b|indian premier league/i.test(title);
+  }
+  if (slug === 'bbl') {
+    return /\bbbl\b|big bash/i.test(cat) || /\bbbl\b|big bash/i.test(title);
+  }
+  if (slug === 'cricket') {
+    return isCricketRelatedBlog({ category: itemCategory ?? null, title: itemTitle || '', description: '' });
+  }
+  return cat.includes(slug) || title.includes(slug);
+}
+
 export async function getPublishedBlogsByCategory(category: string): Promise<Blog[]> {
   const all = await getPublishedBlogs();
   if (!category || category === 'all' || category === 'All Stories') return all;
-  return all.filter(b => b.category?.toLowerCase() === category.toLowerCase() ||
-    (category.toLowerCase().includes('india') && b.category?.toLowerCase().includes('india'))
-  );
+  return all.filter((b) => matchesCategorySlug(b.category, b.title, category));
 }
 
 export async function getAllBlogs(): Promise<Blog[]> {
@@ -1011,7 +1048,10 @@ export async function getActiveVideos(): Promise<Video[]> {
         .order('created_at', { ascending: false });
 
       if (error) throw error;
-      return Array.isArray(data) ? data : [];
+      // Filter out any accidental placeholder posts like "BLOG COMING SOON" (Issue 32)
+      return Array.isArray(data)
+        ? data.filter((b) => !/\bcoming\s+soon\b/i.test(String(b?.title || '')))
+        : [];
     },
     []
   );
@@ -1020,10 +1060,7 @@ export async function getActiveVideos(): Promise<Video[]> {
 export async function getActiveVideosByCategory(category: string): Promise<Video[]> {
   const all = await getActiveVideos();
   if (!category || category === 'all' || category === 'All Videos') return all;
-  return all.filter(v =>
-    v.category?.toLowerCase().includes(category.toLowerCase()) ||
-    v.title?.toLowerCase().includes(category.toLowerCase())
-  );
+  return all.filter((v) => matchesCategorySlug(v.category, v.title, category));
 }
 
 export async function getAllVideos(): Promise<Video[]> {

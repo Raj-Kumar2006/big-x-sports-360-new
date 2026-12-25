@@ -1,105 +1,143 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <!-- Google Analytics 4 (G-638PW4V4F2) with Consent Mode v2 Default -->
-    <script>
-      window.dataLayer = window.dataLayer || [];
-      function gtag(){dataLayer.push(arguments);}
-      gtag('consent', 'default', {
-        analytics_storage: 'denied',
-        ad_storage: 'denied',
-        ad_user_data: 'denied',
-        ad_personalization: 'denied',
+
+<head>
+  <meta charset="UTF-8" />
+  <!-- Google Analytics 4 (G-638PW4V4F2) with Consent Mode v2 Default -->
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag() { dataLayer.push(arguments); }
+    gtag('consent', 'default', {
+      analytics_storage: 'denied',
+      ad_storage: 'denied',
+      ad_user_data: 'denied',
+      ad_personalization: 'denied',
+    });
+    gtag('js', new Date());
+    gtag('config', 'G-638PW4V4F2', { send_page_view: false });
+  </script>
+  <script>
+    (function () {
+      var loaded = false;
+      function loadGtag() {
+        if (loaded) return;
+        loaded = true;
+        var s = document.createElement('script');
+        s.async = true;
+        s.src = 'https://www.googletagmanager.com/gtag/js?id=G-638PW4V4F2';
+        document.head.appendChild(s);
+      }
+      window.addEventListener('load', function () {
+        setTimeout(loadGtag, 9000);
+      }, { once: true });
+      ['pointerdown', 'keydown', 'touchstart'].forEach(function (ev) {
+        window.addEventListener(ev, loadGtag, { once: true, passive: true });
       });
-      gtag('js', new Date());
-      gtag('config', 'G-638PW4V4F2', { send_page_view: false });
-    </script>
-    <script>
-      (function () {
-        var loaded = false;
-        function loadGtag() {
-          if (loaded) return;
-          loaded = true;
-          var s = document.createElement('script');
-          s.async = true;
-          s.src = 'https://www.googletagmanager.com/gtag/js?id=G-638PW4V4F2';
-          document.head.appendChild(s);
-        }
-        window.addEventListener('load', function () {
-          setTimeout(loadGtag, 9000);
-        }, { once: true });
-        ['pointerdown', 'keydown', 'touchstart'].forEach(function (ev) {
-          window.addEventListener(ev, loadGtag, { once: true, passive: true });
-        });
-      })();
-    </script>
-    <link rel="icon" type="image/png" sizes="192x192" href="/favicon.png" />
-    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
-    <link rel="preload" as="image" href="/logo-sm.webp" type="image/webp" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#0f172b" />
-    <title>Big X Sports 360 — Live Cricket Scores, Match Cards, Rankings &amp; News</title>
-    <meta name="description" content="Live cricket scores, ball-by-ball commentary, detailed scorecards, IPL &amp; international schedules, ICC rankings, player stats and highlights on Big X Sports 360." />
-    <meta name="robots" content="index, follow" />
-    <link rel="canonical" href="https://bigxsports360.com/" />
-    <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="BIG X SPORTS 360" />
-    <meta property="og:title" content="Big X Sports 360 — Live Cricket Scores &amp; Match Center" />
-    <meta property="og:description" content="Fast live cricket scores, commentary, full scorecards, ICC rankings, team directories and curated sports news." />
-    <meta property="og:image" content="https://bigxsports360.com/logo.png" />
-    <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Big X Sports 360 — Live Cricket Scores &amp; Match Center" />
-    <meta name="twitter:description" content="Live cricket scores, commentary, scorecards, rankings and highlights." />
-    <script type="application/ld+json">
+    })();
+  </script>
+  <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/favicon.png" />
+  <link rel="shortcut icon" href="/favicon.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+  <link rel="manifest" href="/site.webmanifest" />
+  <link rel="preload" as="image" href="/logo-sm.webp" type="image/webp" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f172b" />
+  <title>Big X Sports 360 — Live Cricket Scores, Stats &amp; News</title>
+  <meta name="description"
+    content="Get live cricket scores, ball-by-ball commentary, scorecards, IPL schedules, ICC rankings, player stats &amp; latest sports news." />
+  <meta name="robots" content="index, follow" />
+  <link rel="canonical" href="https://bigxsports360.com/" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Big X Sports 360" />
+  <meta property="og:url" content="https://bigxsports360.com/" />
+  <meta property="og:title" content="Big X Sports 360 — Live Cricket Scores, Stats &amp; News" />
+  <meta property="og:description"
+    content="Get live cricket scores, ball-by-ball commentary, scorecards, IPL schedules, ICC rankings, player stats &amp; latest sports news." />
+  <meta property="og:image" content="https://bigxsports360.com/og-image.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Big X Sports 360 — Live Cricket Scores, Commentary, Rankings &amp; News" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Big X Sports 360 — Live Cricket Scores, Stats &amp; News" />
+  <meta name="twitter:description"
+    content="Get live cricket scores, ball-by-ball commentary, scorecards, IPL schedules, ICC rankings, player stats &amp; latest sports news." />
+  <meta name="twitter:image" content="https://bigxsports360.com/og-image.png" />
+  <script type="application/ld+json">
       {
         "@context": "https://schema.org",
-        "@type": "SportsOrganization",
-        "name": "BIG X SPORTS 360",
-        "url": "https://bigxsports360.com",
-        "logo": "https://bigxsports360.com/logo.png",
-        "sport": "Cricket"
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "name": "Big X Sports 360",
+            "alternateName": ["BIG X SPORTS 360", "BigXSports360"],
+            "url": "https://bigxsports360.com/"
+          },
+          {
+            "@type": "SportsOrganization",
+            "name": "Big X Sports 360",
+            "url": "https://bigxsports360.com/",
+            "logo": "https://bigxsports360.com/favicon.png",
+            "sport": "Cricket"
+          }
+        ]
       }
     </script>
-    <link rel="preconnect" href="https://zxpjntbozfxfuehjvhbj.supabase.co" crossorigin />
-    <link rel="preconnect" href="https://flagcdn.com" crossorigin />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      rel="preload"
-      as="style"
-      href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap"
-      onload="this.onload=null;this.rel='stylesheet'"
-    />
-    <noscript>
-      <link
-        href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap"
-        rel="stylesheet"
-      />
-    </noscript>
-  </head>
-  <body>
-    <div id="root">
-      <div style="position:fixed;inset:0;background:radial-gradient(circle at 50% 42%,#16223b 0%,#0b1120 65%,#070b14 100%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;font-family:'Manrope',system-ui,-apple-system,sans-serif;z-index:99999;">
-        <picture>
-          <source srcset="/logo-sm.webp" type="image/webp" />
-          <img src="/logo-sm.png" alt="BIG X SPORTS 360" width="186" height="60" style="height:54px;width:auto;object-fit:contain;animation:bx-breathe 1.6s ease-in-out infinite;" />
-        </picture>
-        <div style="width:150px;height:3px;border-radius:9999px;background:rgba(255,255,255,0.12);overflow:hidden;">
-          <div style="width:55%;height:100%;border-radius:9999px;background:linear-gradient(90deg,#dc2626,#f87171,#dc2626);animation:bx-bar 1.15s cubic-bezier(0.4,0,0.2,1) infinite;"></div>
+  <link rel="preconnect" href="https://zxpjntbozfxfuehjvhbj.supabase.co" crossorigin />
+  <link rel="preconnect" href="https://flagcdn.com" crossorigin />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="preload" as="style"
+    href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap"
+    onload="this.onload=null;this.rel='stylesheet'" />
+  <noscript>
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet" />
+  </noscript>
+</head>
+
+<body>
+  <div id="root">
+    <div
+      style="position:fixed;inset:0;background:radial-gradient(circle at 50% 42%,#16223b 0%,#0b1120 65%,#070b14 100%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;font-family:'Manrope',system-ui,-apple-system,sans-serif;z-index:99999;">
+      <picture>
+        <source srcset="/logo-sm.webp" type="image/webp" />
+        <img src="/logo-sm.png" alt="BIG X SPORTS 360" width="186" height="60"
+          style="height:54px;width:auto;object-fit:contain;animation:bx-breathe 1.6s ease-in-out infinite;" />
+      </picture>
+      <div style="width:150px;height:3px;border-radius:9999px;background:rgba(255,255,255,0.12);overflow:hidden;">
+        <div
+          style="width:55%;height:100%;border-radius:9999px;background:linear-gradient(90deg,#dc2626,#f87171,#dc2626);animation:bx-bar 1.15s cubic-bezier(0.4,0,0.2,1) infinite;">
         </div>
       </div>
-      <style>
-        @keyframes bx-breathe {
-          0%, 100% { opacity: 0.88; transform: scale(0.985); }
-          50% { opacity: 1; transform: scale(1.015); }
-        }
-        @keyframes bx-bar {
-          0% { transform: translateX(-110%); }
-          100% { transform: translateX(210%); }
-        }
-      </style>
     </div>
-    <script type="module" src="/src/main.tsx"></script>
-  </body>
+    <style>
+      @keyframes bx-breathe {
+
+        0%,
+        100% {
+          opacity: 0.88;
+          transform: scale(0.985);
+        }
+
+        50% {
+          opacity: 1;
+          transform: scale(1.015);
+        }
+      }
+
+      @keyframes bx-bar {
+        0% {
+          transform: translateX(-110%);
+        }
+
+        100% {
+          transform: translateX(210%);
+        }
+      }
+    </style>
+  </div>
+  <script type="module" src="/src/main.tsx"></script>
+</body>
+
 </html>

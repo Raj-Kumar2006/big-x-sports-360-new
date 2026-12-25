@@ -4,6 +4,7 @@
 
 import { supabase } from '../lib/supabase';
 import { getMatchBallEvent, getMatchOdds } from './cricketApi';
+import { IS_MATCH_ODDS_ENABLED } from '../lib/cricketUtils';
 import type { MatchOddsResponse } from '../types';
 
 export type StreamTransport = 'push' | 'live-poll' | 'idle';
@@ -186,7 +187,7 @@ export function subscribeToMatchLiveStream(
   };
 
   const syncOddsOnce = async () => {
-    if (closed || !isLiveMatch) return;
+    if (closed || !isLiveMatch || !IS_MATCH_ODDS_ENABLED || !handlers.onOddsUpdate) return;
     if (!canPollNow() || oddsInFlight) {
       scheduleOddsPoll(2_000);
       return;

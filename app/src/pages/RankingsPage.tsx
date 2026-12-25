@@ -49,10 +49,10 @@ export default function RankingsPage() {
     <div className="min-h-screen bg-[#f8fafc] py-5 sm:py-6">
       <div className="max-w-[1480px] mx-auto px-3 sm:px-5 lg:px-6 space-y-5">
         <PageHeroHeader
-          badge="Official ICC Leaderboard"
+          badge="ICC Rankings"
           title="ICC Cricket"
           accentWord="Rankings"
-          subtitle="Live Men's & Women's team, batter, bowler and all-rounder standings across Test, ODI, T20I and WTC."
+          subtitle="Men's & Women's team, batter, bowler and all-rounder standings across Test, ODI, T20I and WTC."
           rightSlot={
             <div className="flex flex-wrap items-center gap-2">
               <div className="inline-flex items-center gap-1 bg-white/10 p-1 rounded-md border border-white/10">
@@ -211,6 +211,18 @@ export default function RankingsPage() {
           </div>
         )}
 
+        {/* Source & Refresh Metadata Bar (Issue 39) */}
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-gray-500 px-1">
+          <span>
+            Source: Official ICC Rankings feed · Refreshed periodically (cached up to 24h)
+          </span>
+          <span className="font-medium font-numeric">
+            {(data as any)?.updated_date || (data as any)?.last_updated
+              ? `Updated: ${(data as any).updated_date || (data as any).last_updated}`
+              : `Format: ${group === 'wtc' ? 'ICC WTC' : `${gender === 'men' ? "Men's" : "Women's"} ${format.toUpperCase()}`} · IST`}
+          </span>
+        </div>
+
         {/* Full Standings Table */}
         <div className="bg-white border border-gray-200 rounded-md overflow-hidden shadow-xs">
           {loading ? (
@@ -220,43 +232,49 @@ export default function RankingsPage() {
               ))}
             </div>
           ) : group === 'wtc' ? (
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs sm:text-sm text-left">
-                <thead className="bg-[#0f172a] text-slate-300 uppercase text-[10.5px]">
-                  <tr>
-                    <th className="py-3.5 px-4">Pos</th>
-                    <th className="py-3.5 px-4">Team</th>
-                    <th className="py-3.5 px-3 text-right">Mat</th>
-                    <th className="py-3.5 px-3 text-right">Won</th>
-                    <th className="py-3.5 px-3 text-right">Lost</th>
-                    <th className="py-3.5 px-3 text-right">Draw</th>
-                    <th className="py-3.5 px-3 text-right">Pts</th>
-                    <th className="py-3.5 px-4 text-right">PCT %</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100">
-                  {wtcRows.map((row) => (
-                    <tr key={row.team_id} className="hover:bg-slate-50/80 transition-colors">
-                      <td className="py-3.5 px-4 font-extrabold text-gray-900 font-numeric">#{row.rank}</td>
-                      <td className="py-3.5 px-4 font-bold text-gray-900">
-                        <Link
-                          to={`/teams?tid=${row.team_id}`}
-                          className="hover:text-red-600 transition inline-flex items-center gap-2"
-                        >
-                          <Trophy className="w-3.5 h-3.5 text-amber-500" />
-                          <span>{row.team_name}</span>
-                        </Link>
-                      </td>
-                      <td className="py-3.5 px-3 text-right font-numeric">{row.total_match}</td>
-                      <td className="py-3.5 px-3 text-right font-numeric text-emerald-700 font-bold">{row.win}</td>
-                      <td className="py-3.5 px-3 text-right font-numeric text-rose-600">{row.loss}</td>
-                      <td className="py-3.5 px-3 text-right font-numeric text-gray-500">{row.drawn}</td>
-                      <td className="py-3.5 px-3 text-right font-numeric font-bold">{row.points}</td>
-                      <td className="py-3.5 px-4 text-right font-numeric font-extrabold text-red-600">{row.pct}%</td>
+            <div>
+              <div className="sm:hidden px-3.5 py-2 bg-slate-50 border-b border-gray-100 flex items-center justify-between text-[10.5px] font-semibold text-gray-500">
+                <span>Sorted by PCT %</span>
+                <span>Swipe for full table →</span>
+              </div>
+              <div className="overflow-x-auto touch-pan-x">
+                <table className="w-full text-xs sm:text-sm text-left">
+                  <thead className="bg-[#0f172a] text-slate-300 uppercase text-[10.5px]">
+                    <tr>
+                      <th className="py-3.5 px-3 sm:px-4 sticky left-0 bg-[#0f172a] z-10">Pos</th>
+                      <th className="py-3.5 px-3 sm:px-4 sticky left-11 bg-[#0f172a] z-10 shadow-[1px_0_0_0_rgba(255,255,255,0.08)]">Team</th>
+                      <th className="py-3.5 px-3 text-right">PCT %</th>
+                      <th className="py-3.5 px-3 text-right">Pts</th>
+                      <th className="py-3.5 px-3 text-right">Mat</th>
+                      <th className="py-3.5 px-3 text-right">Won</th>
+                      <th className="py-3.5 px-3 text-right">Lost</th>
+                      <th className="py-3.5 px-3 text-right">Draw</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100">
+                    {wtcRows.map((row) => (
+                      <tr key={row.team_id} className="hover:bg-slate-50/80 transition-colors">
+                        <td className="py-3.5 px-3 sm:px-4 font-extrabold text-gray-900 font-numeric sticky left-0 bg-white z-10">#{row.rank}</td>
+                        <td className="py-3.5 px-3 sm:px-4 font-bold text-gray-900 sticky left-11 bg-white z-10 shadow-[1px_0_0_0_rgba(229,231,235,0.8)] whitespace-nowrap">
+                          <Link
+                            to={`/teams?tid=${row.team_id}`}
+                            className="hover:text-red-600 transition inline-flex items-center gap-2"
+                          >
+                            <Trophy className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                            <span>{row.team_name}</span>
+                          </Link>
+                        </td>
+                        <td className="py-3.5 px-3 text-right font-numeric font-extrabold text-red-600 whitespace-nowrap">{row.pct}%</td>
+                        <td className="py-3.5 px-3 text-right font-numeric font-bold whitespace-nowrap">{row.points}</td>
+                        <td className="py-3.5 px-3 text-right font-numeric whitespace-nowrap">{row.total_match}</td>
+                        <td className="py-3.5 px-3 text-right font-numeric text-emerald-700 font-bold whitespace-nowrap">{row.win}</td>
+                        <td className="py-3.5 px-3 text-right font-numeric text-rose-600 whitespace-nowrap">{row.loss}</td>
+                        <td className="py-3.5 px-3 text-right font-numeric text-gray-500 whitespace-nowrap">{row.drawn}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           ) : rows.length === 0 ? (
             <div className="p-12 text-center text-sm text-gray-500">

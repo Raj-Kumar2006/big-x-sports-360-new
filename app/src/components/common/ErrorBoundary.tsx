@@ -1,5 +1,6 @@
 import React, { Component, type ReactNode } from 'react';
 import { AlertTriangle, RefreshCw } from './icons';
+import { logClientError } from '../../lib/cricketUtils';
 
 interface Props {
   children: ReactNode;
@@ -7,21 +8,25 @@ interface Props {
 
 interface State {
   hasError: boolean;
-  error: Error | null;
+  correlationId: string | null;
 }
 
 export default class ErrorBoundary extends Component<Props, State> {
   public state: State = {
     hasError: false,
-    error: null,
+    correlationId: null,
   };
 
-  public static getDerivedStateFromError(error: Error): State {
-    return { hasError: true, error };
+  public static getDerivedStateFromError(_error: Error): State {
+    return { hasError: true, correlationId: null };
   }
 
   public componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
-    console.error('Unhandled UI Error caught by ErrorBoundary:', error, errorInfo);
+    const correlationId = logClientError({
+      area: 'ErrorBoundary',
+      error: new Error(`${error?.message || 'Unknown error'} | ${errorInfo?.componentStack?.slice(0, 300) || ''}`),
+    });
+    this.setState({ correlationId });
   }
 
   public render() {
@@ -34,8 +39,13 @@ export default class ErrorBoundary extends Component<Props, State> {
             </div>
             <h2 className="text-lg font-black text-gray-900 mb-2">Something went wrong</h2>
             <p className="text-gray-500 text-xs sm:text-sm mb-4">
-              {this.state.error?.message || 'An unexpected error occurred while displaying match details.'}
+              We couldn&apos;t load this section right now. Please try refreshing the page or return home.
             </p>
+            {this.state.correlationId && (
+              <p className="text-[10.5px] text-gray-400 font-numeric mb-4">
+                Ref: {this.state.correlationId}
+              </p>
+            )}
             <div className="flex items-center justify-center gap-3">
               <a
                 href="/"
@@ -46,7 +56,7 @@ export default class ErrorBoundary extends Component<Props, State> {
               <button
                 type="button"
                 onClick={() => {
-                  this.setState({ hasError: false, error: null });
+                  this.setState({ hasError: false, correlationId: null });
                   window.location.reload();
                 }}
                 className="inline-flex items-center gap-2 bg-red-600 hover:bg-red-700 text-white px-5 py-2.5 rounded-md text-xs sm:text-sm font-bold transition shadow-xs cursor-pointer"

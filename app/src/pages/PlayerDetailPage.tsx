@@ -235,8 +235,19 @@ export default function PlayerDetailPage() {
     return null;
   }, [data, availableBattingRows, availableBowlingRows]);
 
-  // Career milestones derived purely from available API format stats
+  // Career milestones — calculated strictly from non-overlapping formats (Issue 5).
+  // International = Test + ODI + T20I only (never double-counting List A, T20, or IPL).
   const milestones = useMemo(() => {
+    const intlBattingRows = availableBattingRows.filter((r) =>
+      (INTL_KEYS as readonly string[]).includes(r.key)
+    );
+    const intlBowlingRows = availableBowlingRows.filter((r) =>
+      (INTL_KEYS as readonly string[]).includes(r.key)
+    );
+    const isIntlScope = intlBattingRows.length > 0 || intlBowlingRows.length > 0;
+    const batRowsToSum = isIntlScope ? intlBattingRows : availableBattingRows.slice(0, 1);
+    const bowlRowsToSum = isIntlScope ? intlBowlingRows : availableBowlingRows.slice(0, 1);
+
     let bestScoreText = '';
     let bestScoreVal = 0;
     let total100s = 0;
@@ -246,7 +257,7 @@ export default function PlayerDetailPage() {
     let bestBowlingText = '';
     let bestWkts = 0;
 
-    for (const row of availableBattingRows) {
+    for (const row of batRowsToSum) {
       const s = row.stats;
       const hsVal = parseNumericScore(s.highest);
       if (hsVal > bestScoreVal) {
@@ -259,7 +270,7 @@ export default function PlayerDetailPage() {
       totalStumpings += Number(s.stumpings || 0);
     }
 
-    for (const row of availableBowlingRows) {
+    for (const row of bowlRowsToSum) {
       const s = row.stats;
       const bbi = (s.bestinning || '').trim();
       if (bbi) {
@@ -272,6 +283,7 @@ export default function PlayerDetailPage() {
     }
 
     return {
+      scopeLabel: isIntlScope ? 'International' : batRowsToSum[0]?.label || bowlRowsToSum[0]?.label || 'Career',
       bestScoreText,
       total100s,
       total50s,
@@ -427,9 +439,8 @@ export default function PlayerDetailPage() {
                   Career Statistics
                 </h2>
                 <div className="flex items-center gap-5 overflow-x-auto scrollbar-hide -mb-px">
-                  {FORMAT_TABS.map((fmt) => {
+                  {FORMAT_TABS.filter((fmt) => loading || formatAvailability[fmt.key]).map((fmt) => {
                     const isActive = activeFormat === fmt.key;
-                    const available = formatAvailability[fmt.key];
                     return (
                       <button
                         key={fmt.key}
@@ -438,9 +449,7 @@ export default function PlayerDetailPage() {
                         className={`relative pb-3 text-xs sm:text-[13px] whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                           isActive
                             ? 'font-extrabold text-red-600 after:content-[""] after:absolute after:bottom-0 after:left-0 after:right-0 after:h-[2px] after:bg-red-600'
-                            : available
-                              ? 'font-semibold text-gray-600 hover:text-gray-950'
-                              : 'font-medium text-gray-300 hover:text-gray-500'
+                            : 'font-semibold text-gray-600 hover:text-gray-950'
                         }`}
                       >
                         {fmt.label}
@@ -596,17 +605,22 @@ export default function PlayerDetailPage() {
             {/* All-Format Batting Summary Table */}
             {!loading && availableBattingRows.length > 0 && (
               <section className="bg-white border border-gray-200/90 rounded-md shadow-xs overflow-hidden">
-                <div className="px-4 sm:px-5 py-3.5 border-b border-gray-100 flex items-center gap-2">
-                  <TrendingUp className="w-4 h-4 text-red-600" />
-                  <h2 className="text-sm font-extrabold text-gray-950 tracking-tight">
-                    Batting Career
-                  </h2>
+                <div className="px-4 sm:px-5 py-3.5 border-b border-gray-100 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <TrendingUp className="w-4 h-4 text-red-600" />
+                    <h2 className="text-sm font-extrabold text-gray-950 tracking-tight">
+                      Batting Career
+                    </h2>
+                  </div>
+                  <span className="sm:hidden text-[10px] font-semibold text-gray-400">
+                    Swipe →
+                  </span>
                 </div>
-                <div className="overflow-x-auto">
+                <div className="overflow-x-auto touch-pan-x">
                   <table className="w-full text-left border-collapse min-w-[660px]">
                     <thead>
                       <tr className="bg-gray-50/90 border-b border-gray-200 text-[10.5px] font-extrabold uppercase tracking-wider text-gray-500">
-                        <th className="py-2.5 px-4">Format</th>
+                        <th className="py-2.5 px-4 sticky left-0 bg-gray-50/95 z-10 shadow-[1px_0_0_0_rgba(229,231,235,0.8)]">Format</th>
                         <th className="py-2.5 px-2.5 text-right">Mat</th>
                         <th className="py-2.5 px-2.5 text-right">Inn</th>
                         <th className="py-2.5 px-2.5 text-right">NO</th>
@@ -634,10 +648,10 @@ export default function PlayerDetailPage() {
                             }`}
                           >
                             <td
-                              className={`py-3 px-4 font-extrabold whitespace-nowrap border-l-2 ${
+                              className={`py-3 px-4 font-extrabold whitespace-nowrap border-l-2 sticky left-0 z-10 shadow-[1px_0_0_0_rgba(229,231,235,0.8)] ${
                                 isSelected
-                                  ? 'border-l-red-600 text-red-700'
-                                  : 'border-l-transparent text-gray-900'
+                                  ? 'border-l-red-600 text-red-700 bg-red-50'
+                                  : 'border-l-transparent text-gray-900 bg-white'
                               }`}
                             >
                               {row.label}
@@ -687,17 +701,22 @@ export default function PlayerDetailPage() {
             {/* All-Format Bowling Summary Table */}
             {!loading && availableBowlingRows.length > 0 && (
               <section className="bg-white border border-gray-200/90 rounded-md shadow-xs overflow-hidden">
-                <div className="px-4 sm:px-5 py-3.5 border-b border-gray-100 flex items-center gap-2">
-                  <Target className="w-4 h-4 text-[#0f7b3f]" />
-                  <h2 className="text-sm font-extrabold text-gray-950 tracking-tight">
-                    Bowling Career
-                  </h2>
+                <div className="px-4 sm:px-5 py-3.5 border-b border-gray-100 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Target className="w-4 h-4 text-[#0f7b3f]" />
+                    <h2 className="text-sm font-extrabold text-gray-950 tracking-tight">
+                      Bowling Career
+                    </h2>
+                  </div>
+                  <span className="sm:hidden text-[10px] font-semibold text-gray-400">
+                    Swipe →
+                  </span>
                 </div>
-                <div className="overflow-x-auto">
+                <div className="overflow-x-auto touch-pan-x">
                   <table className="w-full text-left border-collapse min-w-[620px]">
                     <thead>
                       <tr className="bg-gray-50/90 border-b border-gray-200 text-[10.5px] font-extrabold uppercase tracking-wider text-gray-500">
-                        <th className="py-2.5 px-4">Format</th>
+                        <th className="py-2.5 px-4 sticky left-0 bg-gray-50/95 z-10 shadow-[1px_0_0_0_rgba(229,231,235,0.8)]">Format</th>
                         <th className="py-2.5 px-2.5 text-right">Mat</th>
                         <th className="py-2.5 px-2.5 text-right">Inn</th>
                         <th className="py-2.5 px-2.5 text-right">Overs</th>
@@ -724,10 +743,10 @@ export default function PlayerDetailPage() {
                             }`}
                           >
                             <td
-                              className={`py-3 px-4 font-extrabold whitespace-nowrap border-l-2 ${
+                              className={`py-3 px-4 font-extrabold whitespace-nowrap border-l-2 sticky left-0 z-10 shadow-[1px_0_0_0_rgba(229,231,235,0.8)] ${
                                 isSelected
-                                  ? 'border-l-[#0f7b3f] text-[#0f7b3f]'
-                                  : 'border-l-transparent text-gray-900'
+                                  ? 'border-l-[#0f7b3f] text-[#0f7b3f] bg-emerald-50'
+                                  : 'border-l-transparent text-gray-900 bg-white'
                               }`}
                             >
                               {row.label}
@@ -839,11 +858,16 @@ export default function PlayerDetailPage() {
                 milestones.total50s > 0 ||
                 milestones.totalCatches > 0) && (
                 <div className="bg-white border border-gray-200/90 rounded-md shadow-xs overflow-hidden">
-                  <div className="px-4 sm:px-5 py-3.5 border-b border-gray-100 flex items-center gap-2">
-                    <Award className="w-4 h-4 text-red-600" />
-                    <h2 className="text-sm font-extrabold text-gray-950 tracking-tight">
-                      Career Highlights
-                    </h2>
+                  <div className="px-4 sm:px-5 py-3.5 border-b border-gray-100 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Award className="w-4 h-4 text-red-600" />
+                      <h2 className="text-sm font-extrabold text-gray-950 tracking-tight">
+                        Career Highlights
+                      </h2>
+                    </div>
+                    <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-gray-100 text-gray-600">
+                      {milestones.scopeLabel}
+                    </span>
                   </div>
                   <dl className="divide-y divide-gray-100 text-xs sm:text-[13px]">
                     {milestones.bestScoreText && (

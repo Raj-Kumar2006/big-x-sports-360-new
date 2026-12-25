@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { BarChart3, Compass, MapPin, TrendingUp, AlertCircle } from '../common/icons';
 import { getMatchStatistics, getMatchWagonWheel } from '../../services/cricketApi';
+import { formatRunRate } from '../../lib/cricketUtils';
 import type { Batsman, Innings, MatchStatisticsResponse, MatchWagonWheelResponse } from '../../types';
 
 interface MatchStatsChartsPanelProps {
@@ -87,7 +88,7 @@ export default function MatchStatsChartsPanel({ matchId, innings: scorecardInnin
                 Manhattan &amp; Run Progression
               </h3>
               <p className="text-xs text-gray-500 font-medium">
-                Over-by-over scoring breakdown from Match Statistics API
+                Over-by-over scoring breakdown
               </p>
             </div>
           </div>
@@ -114,8 +115,12 @@ export default function MatchStatsChartsPanel({ matchId, innings: scorecardInnin
 
         {manhattan.length > 0 ? (
           <div className="space-y-3">
-            <div className="overflow-x-auto pb-2">
-              <div className="min-w-[520px] h-48 bg-gray-50/70 border border-gray-200/80 rounded-md px-4 pt-6 pb-3 flex items-end gap-1.5 sm:gap-2">
+            <div className="flex items-center justify-between sm:hidden text-[10.5px] font-semibold text-gray-400 px-0.5">
+              <span>Over-by-over runs</span>
+              <span>Swipe →</span>
+            </div>
+            <div className="overflow-x-auto pb-2 touch-pan-x max-w-full">
+              <div className="w-full min-w-[300px] sm:min-w-[480px] h-44 sm:h-48 bg-gray-50/70 border border-gray-200/80 rounded-md px-2 sm:px-4 pt-6 pb-3 flex items-end gap-1 sm:gap-2">
                 {manhattan.map((item, idx) => {
                   const runs = Number(item.runs || 0);
                   const heightPct = Math.max(6, Math.round((runs / maxOverRuns) * 100));
@@ -156,14 +161,31 @@ export default function MatchStatsChartsPanel({ matchId, innings: scorecardInnin
                 </span>
                 {runrates
                   .filter((_, i) => i % Math.max(1, Math.floor(runrates.length / 6)) === 0 || i === runrates.length - 1)
-                  .map((rr) => (
-                    <span
-                      key={rr.over}
-                      className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200/70 text-[11px] font-bold font-numeric"
-                    >
-                      Ov {rr.over}: {Number(rr.runrate).toFixed(2)} RPO
-                    </span>
-                  ))}
+                  .map((rr) => {
+                    const matchedInn =
+                      scorecardInnings.find((si) => String(si.iid || si.number || '') === String(activeInning?.inning_id || '')) ||
+                      scorecardInnings[safeIdx];
+                    const isLastSnapshot = rr === runrates[runrates.length - 1];
+                    const exactRate =
+                      isLastSnapshot && activeInning?.runs !== undefined && activeInning?.overs !== undefined
+                        ? formatRunRate(activeInning.runs, activeInning.overs)
+                        : isLastSnapshot && matchedInn?.scores
+                          ? formatRunRate(
+                              matchedInn.scores.split('/')[0],
+                              matchedInn.scores_full?.match(/\(([\d.]+)/)?.[1]
+                            )
+                          : Number.isFinite(Number(rr.runrate))
+                            ? Number(rr.runrate).toFixed(2)
+                            : '—';
+                    return (
+                      <span
+                        key={rr.over}
+                        className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200/70 text-[11px] font-bold font-numeric"
+                      >
+                        Ov {rr.over}: {exactRate} RPO
+                      </span>
+                    );
+                  })}
               </div>
             )}
           </div>
@@ -290,7 +312,7 @@ export default function MatchStatsChartsPanel({ matchId, innings: scorecardInnin
               return (
                 <div className="py-8 px-4 text-center bg-gray-50 rounded-md border border-dashed border-gray-200">
                   <p className="text-xs font-semibold text-gray-600">
-                    Shot coordinate data is not available for this fixture yet.
+                    Detailed shot map is not available for this match yet.
                   </p>
                 </div>
               );
@@ -352,7 +374,7 @@ export default function MatchStatsChartsPanel({ matchId, innings: scorecardInnin
                 </div>
 
                 <p className="text-[11px] text-gray-500">
-                  Field shot coordinates are not included in the live feed for this fixture.
+                  Detailed shot map is not available for this match yet.
                 </p>
               </div>
             );

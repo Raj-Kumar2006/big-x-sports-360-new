@@ -41,60 +41,60 @@ interface SeoMeta {
 
 const ROUTE_META: Record<string, SeoMeta> = {
   '/': {
-    title: 'Big X Sports 360 — Live Cricket Scores, Match Cards, Rankings & News',
+    title: 'Big X Sports 360 — Live Cricket Scores, Stats & News',
     description:
-      'Live cricket scores, ball-by-ball commentary, detailed scorecards, IPL & international schedules, ICC rankings, player stats and highlights on Big X Sports 360.',
+      'Get live cricket scores, ball-by-ball commentary, scorecards, IPL schedules, ICC rankings, player stats & latest sports news.',
   },
   '/series': {
     title: 'Cricket Series & Tournaments — Big X Sports 360',
     description:
-      'Browse live international tours, T20 leagues, upcoming cricket series schedules, full squads, and tournament leaderboards on Big X Sports 360.',
+      'Browse international tours, T20 leagues, upcoming cricket series schedules, squads, and leaderboards on Big X Sports 360.',
   },
   '/fixtures': {
-    title: 'All Cricket Matches & Fixtures (IST) — Big X Sports 360',
+    title: 'All Cricket Fixtures (IST) — Big X Sports 360',
     description:
       'Live cricket scores, recent completed results, and upcoming match schedule in IST on Big X Sports 360.',
   },
   '/rankings': {
-    title: 'ICC Cricket Rankings (Men & Women) — Big X Sports 360',
+    title: 'ICC Cricket Rankings — Big X Sports 360',
     description:
-      'Official ICC Test, ODI, and T20I team rankings, top batsmen, bowlers, all-rounders, and WTC standings on Big X Sports 360.',
+      'ICC Test, ODI, and T20I team rankings, top batters, bowlers, all-rounders, and WTC standings on Big X Sports 360.',
   },
   '/teams': {
-    title: 'International & League Cricket Teams — Big X Sports 360',
+    title: 'Cricket Teams & Squads — Big X Sports 360',
     description:
-      'Explore international and domestic cricket teams, upcoming team fixtures, and full squad rosters on Big X Sports 360.',
+      'Explore international and league cricket teams, upcoming fixtures, and full squad rosters on Big X Sports 360.',
   },
   '/players': {
-    title: 'Cricket Player Profiles & Career Stats — Big X Sports 360',
+    title: 'Cricket Player Stats & Profiles — Big X Sports 360',
     description:
-      'Search cricket player profiles, Test, ODI, T20I & IPL batting and bowling career statistics on Big X Sports 360.',
+      'Search cricket player profiles with Test, ODI, T20I & IPL batting and bowling career stats on Big X Sports 360.',
   },
   '/sports/ipl': {
-    title: 'IPL Live Scores, Schedule & Highlights — Big X Sports 360',
+    title: 'IPL Live Scores & Schedule — Big X Sports 360',
     description: 'Live IPL match scores, fixtures, results, and breaking IPL news on Big X Sports 360.',
   },
   '/sports/international': {
-    title: 'International Cricket Scores & Tours — Big X Sports 360',
+    title: 'International Cricket Scores — Big X Sports 360',
     description: 'Live Test, ODI, and T20I international cricket scores, tours, and results on Big X Sports 360.',
   },
   '/sports/bbl': {
-    title: 'Big Bash League (BBL) Scores & Fixtures — Big X Sports 360',
+    title: 'BBL Live Scores & Fixtures — Big X Sports 360',
     description: 'Live Big Bash League scores, match results, and schedule updates on Big X Sports 360.',
   },
   '/sports/cricket': {
-    title: 'Cricket Live Scores, Schedule & News — Big X Sports 360',
+    title: 'Cricket Scores, Schedule & News — Big X Sports 360',
     description: 'Complete live cricket hub with scores, fixtures, rankings, and news on Big X Sports 360.',
   },
   '/cricket-news': {
-    title: 'Cricket News, IPL Stories & Match Analysis — Big X Sports 360',
+    title: 'Cricket News & Match Analysis — Big X Sports 360',
     description:
-      'Latest cricket news, IPL updates, international series coverage, and breaking cricket stories on Big X Sports 360.',
+      'Latest cricket news, IPL updates, international series coverage, and breaking stories on Big X Sports 360.',
   },
   '/news': {
-    title: 'Latest Sports Blogs & News — Big X Sports 360',
+    title: 'Latest Sports News & Blogs — Big X Sports 360',
     description:
-      'Read the latest sports articles, cricket match analysis, features, and breaking news across all sports on Big X Sports 360.',
+      'Read the latest sports articles, match previews, features, and breaking news across global sports on Big X Sports 360.',
   },
   '/about-us': {
     title: 'About Us — Big X Sports 360',
@@ -170,11 +170,14 @@ export default function RouteSeoManager() {
     document.title = meta.title;
     upsertMetaTag('description', meta.description);
     upsertMetaTag('robots', meta.robots || 'index, follow');
+    upsertMetaTag('og:site_name', 'Big X Sports 360', 'property');
     upsertMetaTag('og:url', canonicalUrl, 'property');
     upsertMetaTag('og:title', meta.title, 'property');
     upsertMetaTag('og:description', meta.description, 'property');
+    upsertMetaTag('og:image', `${SITE_ORIGIN}/og-image.png`, 'property');
     upsertMetaTag('twitter:title', meta.title);
     upsertMetaTag('twitter:description', meta.description);
+    upsertMetaTag('twitter:image', `${SITE_ORIGIN}/og-image.png`);
 
     let canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
     if (!canonical) {
